@@ -1,0 +1,498 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[polish]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{hyperref}
+
+\lstset{basicstyle=\ttfamily\small, frame=single, backgroundcolor=\color{gray!8},
+        columns=fullflexible, keepspaces=true}
+\captionsetup{font=small}
+
+\title{Laboratorium 2\\Algorytm wektorów wspierających (SVM)}
+\author{Grupa 4}
+\date{\today}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\noindent\textbf{Zbiór danych:} Diabetic Retinopathy Debrecen\\
+\textbf{Plik:} \texttt{G2\_S12\_\_b03\_diabetic\_retinopathy\_\_v01.csv}\\
+\textbf{Środowisko:} Python 3.12, numpy, pandas, scikit-learn (\texttt{SVC}), matplotlib
+
+%======================================================================
+\section{Cel ćwiczenia}
+
+Celem ćwiczenia jest zbadanie zdolności uogólniania klasyfikatora SVM oraz wpływu funkcji jądra i
+parametrów modelu ($C$, $\gamma$, stopień wielomianu) na wyniki klasyfikacji. Analizowano również
+liczbę wektorów wspierających oraz wpływ skalowania cech. Zdolność uogólniania oceniano powtarzaną
+k-krotną walidacją krzyżową.
+
+%======================================================================
+\section{Przygotowanie danych}
+
+\subsection{Opis zbioru}
+
+Zbiór jest ten sam co w laboratorium 1. Każdy rekord opisuje jedno zdjęcie dna oka, a cechy wyznaczono
+automatycznie algorytmami analizy obrazu. Klasa 1 oznacza obecność oznak retinopatii cukrzycowej.
+Zadanie jest klasyfikacją binarną.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ll}
+\toprule
+Liczba rekordów & 1151 \\
+Liczba cech & 19 \\
+Liczba klas & 2 (\texttt{target} $\in \{0, 1\}$) \\
+Braki danych & brak \\
+Zduplikowane wiersze & 5 (pozostawione, ok.\ 0.4\% zbioru) \\
+\bottomrule
+\end{tabular}
+\caption{Podstawowe informacje o zbiorze.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Klasa & Liczba rekordów & Udział \\
+\midrule
+0 -- brak oznak retinopatii & 540 & 46.9\% \\
+1 -- oznaki retinopatii & 611 & 53.1\% \\
+\bottomrule
+\end{tabular}
+\caption{Rozkład klas.}
+\end{table}
+
+Klasy są prawie zrównoważone, więc głównym kryterium jest dokładność (accuracy). Balanced accuracy i
+macro F1 podano pomocniczo. Klasyfikator przewidujący zawsze klasę większościową osiąga dokładność
+$611/1151 \approx 0.531$; jest to punkt odniesienia przy interpretacji wyników.
+
+\subsection{Rodzaje cech i kodowanie}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llll}
+\toprule
+Grupa & Cechy & Typ & Zakres \\
+\midrule
+Jakość i wstępne badanie & \texttt{quality}, \texttt{pre\_screening} & binarne 0/1 & -- \\
+Mikrotętniaki & \texttt{ma1}--\texttt{ma6} & ilościowe całkowite & 1--151 \\
+Wysięki & \texttt{exudate1}--\texttt{exudate8}$^{*}$ & ilościowe ciągłe & 0--404 \dots\ 0--3 \\
+Geometria & \texttt{macula\_opticdisc\_distance} & ilościowa ciągła & 0.37--0.59 \\
+ & \texttt{opticdisc\_diameter} & ilościowa ciągła & 0.06--0.22 \\
+Klasyfikator AM/FM & \texttt{am\_fm\_classification} & binarna 0/1 & -- \\
+\bottomrule
+\end{tabular}
+\caption{Cechy zbioru. $^{*}$ Kolumna \texttt{exudate3.1} w pliku to w rzeczywistości \texttt{exudate4}
+(zdublowana nazwa).}
+\end{table}
+
+W zbiorze nie ma cech kategorycznych o więcej niż dwóch wartościach ani cech tekstowych. Cechy binarne
+są już zakodowane jako 0/1, więc \textbf{kodowanie (np.\ one-hot) nie jest potrzebne}.
+
+\subsection{Standaryzacja}
+
+Przed badaniami przyjęto, że \textbf{standaryzacja jest potrzebna} (\texttt{StandardScaler},
+$z = (x-\mu)/\sigma$):
+\begin{itemize}
+  \item jądro gaussowskie zależy od odległości euklidesowej $\|\mathbf{x}-\mathbf{x}'\|^2$; przy surowych
+        danych decyduje o niej kilka cech o dużej skali (\texttt{exudate1} do $\approx 400$), a cechy
+        takie jak \texttt{opticdisc\_diameter} ($\approx 0.1$) praktycznie nie mają wpływu;
+  \item jądra liniowe i wielomianowe zależą od iloczynu skalarnego $\langle \mathbf{x}, \mathbf{x}' \rangle$,
+        który również jest zdominowany przez cechy o dużej skali;
+  \item ta sama wartość $\gamma$ ma sens tylko wtedy, gdy wszystkie cechy mają porównywalną skalę.
+\end{itemize}
+Decyzję sprawdzono doświadczalnie (eksperyment 0). W każdym foldzie tworzono \textbf{nowy scaler},
+dopasowany wyłącznie do części uczącej i stosowany do części uczącej i walidacyjnej.
+
+%======================================================================
+\section{Podstawy teoretyczne modelu SVM}
+
+\subsection{Klasyfikator o maksymalnym marginesie}
+
+SVM wyznacza hiperpłaszczyznę $\mathbf{w}^\top \phi(\mathbf{x}) + b = 0$, która rozdziela klasy
+$y_i \in \{-1, +1\}$ z możliwie największym marginesem. W wersji z miękkim marginesem rozwiązuje się
+zadanie
+\begin{equation}
+\min_{\mathbf{w}, b, \xi}\ \frac{1}{2}\|\mathbf{w}\|^2 + C \sum_{i=1}^{L} \xi_i
+\quad \text{przy } y_i\big(\mathbf{w}^\top \phi(\mathbf{x}_i) + b\big) \ge 1 - \xi_i,\ \xi_i \ge 0,
+\end{equation}
+gdzie zmienne $\xi_i$ dopuszczają naruszenia marginesu, a $C$ określa ich koszt:
+\begin{itemize}
+  \item \textbf{małe $C$}: szeroki margines, wiele naruszeń jest dopuszczalnych; model prostszy, ryzyko
+        niedouczenia;
+  \item \textbf{duże $C$}: wąski margines, model stara się poprawnie sklasyfikować prawie wszystkie
+        punkty uczące; ryzyko przetrenowania.
+\end{itemize}
+
+\subsection{Wektory wspierające}
+
+Rozwiązanie zadania dualnego ma postać
+\begin{equation}
+f(\mathbf{x}) = \operatorname{sign}\Big(\sum_{i \in SV} \alpha_i y_i K(\mathbf{x}_i, \mathbf{x}) + b\Big),
+\qquad 0 \le \alpha_i \le C .
+\end{equation}
+Niezerowe $\alpha_i$ mają tylko \textbf{wektory wspierające}, czyli punkty leżące na marginesie, wewnątrz
+niego lub po złej stronie granicy. Liczba wektorów wspierających opisuje złożoność modelu. Gdy prawie
+wszystkie punkty uczące są wektorami wspierającymi, model w praktyce zapamiętuje dane.
+
+\subsection{Funkcje jądra}
+
+Trik jądrowy zastępuje iloczyn skalarny $\langle\phi(\mathbf{x}), \phi(\mathbf{x}')\rangle$ funkcją jądra
+$K(\mathbf{x}, \mathbf{x}')$, dzięki czemu nie trzeba jawnie wyznaczać przekształcenia $\phi$.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llll}
+\toprule
+Jądro & MATLAB (\texttt{fitcsvm}) & \texttt{SVC} & $K(\mathbf{x}, \mathbf{x}')$ \\
+\midrule
+liniowe & linear & \texttt{linear} & $\langle \mathbf{x}, \mathbf{x}' \rangle$ \\
+wielomianowe & polynomial & \texttt{poly} & $(\gamma \langle \mathbf{x}, \mathbf{x}' \rangle + \text{coef0})^{d}$ \\
+gaussowskie & gaussian & \texttt{rbf} & $\exp(-\gamma \|\mathbf{x}-\mathbf{x}'\|^2)$ \\
+\bottomrule
+\end{tabular}
+\caption{Badane funkcje jądra.}
+\end{table}
+
+Dla jądra gaussowskiego zachodzi $\gamma = 1/(2\sigma^2)$, gdzie $\sigma$ to szerokość jądra. Na wykresach
+eksperymentu 3 pokazano wartości $\sigma = 1/\sqrt{2\gamma}$:
+\begin{itemize}
+  \item \textbf{duże $\sigma$} (małe $\gamma$): jądro „widzi” daleko, granica decyzyjna jest gładka,
+        a model zbliża się do liniowego;
+  \item \textbf{małe $\sigma$} (duże $\gamma$): wpływ każdego punktu jest lokalny, model tworzy „wyspy”
+        wokół punktów uczących i przetrenowuje się.
+\end{itemize}
+
+Odpowiedniki parametrów w MATLAB-ie: $C$ = \texttt{BoxConstraint}, stopień wielomianu =
+\texttt{PolynomialOrder}, dla jądra gaussowskiego \texttt{KernelScale} $= s$ odpowiada $\gamma = 1/s^2$.
+Dla jądra wielomianowego przyjęto \texttt{coef0} $= 1$, tak jak w MATLAB-ie.
+
+%======================================================================
+\section{Protokół oceny}
+
+\subsection{Powtarzana walidacja krzyżowa}
+
+Parametry ustalone \textbf{przed rozpoczęciem badań}: $k = 5$ foldów (stratyfikowanych), $n = 10$
+powtórzeń, czyli 50 podziałów; ziarno podziałów 42.
+
+\begin{lstlisting}[language=Python]
+cv = RepeatedStratifiedKFold(n_splits=5, n_repeats=10, random_state=42)
+splits = list(cv.split(X, y))
+\end{lstlisting}
+
+\begin{itemize}
+  \item Indeksy wszystkich 50 podziałów wygenerowano \textbf{raz} i użyto ich we wszystkich
+        eksperymentach, więc każda konfiguracja jest oceniana na tych samych rekordach.
+  \item Dla każdego podziału: (1) wydzielenie surowych danych; (2) nowy \texttt{StandardScaler}
+        dopasowany do części uczącej; (3) przekształcenie obu części; (4) dla każdej konfiguracji
+        \textbf{nowy} \texttt{SVC} uczony od początku metodą \texttt{fit} i oceniony na części walidacyjnej.
+  \item Accuracy\textsubscript{CV} w jednym powtórzeniu to średnia dokładność z 5 foldów. Średnią i
+        odchylenie standardowe (dzielnik $n-1$) liczono z 10 powtórzeń. Tak samo liczono liczbę wektorów
+        wspierających $n_{SV}$: najpierw średnia z 5 foldów, potem statystyki z 10 powtórzeń.
+  \item Zapisywano też balanced accuracy, macro F1, dokładność na części uczącej (do oceny
+        przetrenowania) i czas uczenia. Modeli nie przechowywano.
+  \item Stałe parametry: \texttt{cache\_size=200}; pozostałe domyślne (\texttt{tol=1e-3},
+        \texttt{shrinking=True}, \texttt{class\_weight=None}).
+\end{itemize}
+
+Część ucząca w każdym foldzie liczy około 920 rekordów, więc $n_{SV} \approx 920$ oznacza, że
+wektorami wspierającymi są wszystkie punkty uczące.
+
+\subsection{Plan eksperymentów}
+
+Wartości wszystkich parametrów ustalono przed oceną wariantów:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lp{2.6cm}p{5.6cm}p{4.4cm}}
+\toprule
+\# & Badanie & Zmieniane & Stałe \\
+\midrule
+0 & Wpływ skalowania & dane surowe / standaryzowane & rbf, $C=1$, $\gamma=0.05$ \\
+1 & Funkcje jądra & linear, poly $d=2$, poly $d=3$, rbf & $C=1$; poly: $\gamma=0.05$, coef0$=1$; rbf: $\gamma=0.05$ \\
+2 & Wpływ $C$ & $C \in \{0.1, 1, 10, 100, 10^3, 10^4, 10^5\}$ & rbf, $\gamma=0.05$ \\
+3 & Wpływ $\sigma$ ($\gamma$) & $\gamma \in \{0.01, 0.05, 0.2, 1, 2.5,$ $5, 10, 50, 100\}$ & rbf, $C=1$ \\
+\bottomrule
+\end{tabular}
+\caption{Plan eksperymentów.}
+\end{table}
+
+Wartość $\gamma = 0.05$ odpowiada w przybliżeniu domyślnemu \texttt{gamma='scale'} po standaryzacji
+($1/(19 \cdot 1) \approx 0.053$). W eksperymencie 3 wartości $\gamma$ odpowiadają
+$\sigma \in \{7.07, 3.16, 1.58, 0.71, 0.45, 0.32, 0.22, 0.10, 0.07\}$. Jądro liniowe dodano jako punkt
+odniesienia. Opcjonalnej siatki $(C, \gamma)$ nie badano.
+
+\subsection{Kryterium wyboru modelu}
+
+Za najlepszą uznaje się konfigurację o \textbf{najwyższej średniej Accuracy\textsubscript{CV}}. Gdy różnica
+średnich jest mniejsza niż odchylenie standardowe, preferuje się model o mniejszym odchyleniu lub
+prostszy (mniej wektorów wspierających).
+
+%======================================================================
+\section{Wyniki}
+
+\subsection{Eksperyment 0: wpływ skalowania cech}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Dane & Acc\textsubscript{CV} & Macro F1 & Acc (uczący) & $n_{SV}$ \\
+\midrule
+surowe & 0.577 $\pm$ 0.006 & 0.524 & 0.994 & 919.6 \\
+standaryzowane & \textbf{0.698 $\pm$ 0.005} & 0.697 & 0.737 & 707.7 \\
+\bottomrule
+\end{tabular}
+\caption{Wpływ skalowania; rbf, $C=1$, $\gamma=0.05$.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{wyniki/skalowanie_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla danych surowych i standaryzowanych, 10 wartości na wariant.}
+\end{figure}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Bez standaryzacji dokładność spada o 12 punktów procentowych, prawie do poziomu klasy
+        większościowej (0.531).
+  \item Przy surowych danych odległości $\|\mathbf{x}-\mathbf{x}'\|^2$ są ogromne (zdominowane przez
+        \texttt{exudate1}--\texttt{exudate3}), więc $K \approx 0$ dla prawie wszystkich par punktów.
+        Wszystkie punkty uczące stają się wektorami wspierającymi, a model zapamiętuje dane
+        (dokładność na części uczącej 0.99) i nie uogólnia.
+  \item Jądro wielomianowe ($d=3$) na surowych danych nie zdążyło nauczyć ani jednego modelu w ciągu
+        5 minut, bo wartości jądra $(0.05\langle \mathbf{x}, \mathbf{x}'\rangle + 1)^3$ sięgają rzędu
+        $10^{11}$. Po standaryzacji ten sam model uczy się w około 0.03 s. Dlatego tego wariantu nie
+        uwzględniono w eksperymencie.
+  \item Standaryzacja jest więc dla SVM konieczna. We wszystkich dalszych eksperymentach dane są
+        standaryzowane.
+\end{itemize}
+
+\subsection{Eksperyment 1: funkcje jądra}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{wyniki/jadra_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej;
+$C=1$, $\gamma=0.05$, coef0$=1$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{wyniki/jadra_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla funkcji jądra, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Jądro & Acc\textsubscript{CV} & Balanced acc & Macro F1 & Acc (uczący) & $n_{SV}$ \\
+\midrule
+linear & \textbf{0.723 $\pm$ 0.005} & 0.730 & 0.722 & 0.737 & 613.3 \\
+poly $d=2$ & 0.721 $\pm$ 0.006 & 0.727 & 0.720 & 0.751 & 659.0 \\
+poly $d=3$ & 0.723 $\pm$ 0.004 & 0.730 & 0.721 & 0.769 & 629.5 \\
+rbf & 0.698 $\pm$ 0.005 & 0.703 & 0.697 & 0.737 & 707.7 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 1.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Jądra liniowe i wielomianowe dają praktycznie ten sam wynik (różnice $< 1$ odch.\ std.).
+        Zależność w danych jest w przybliżeniu liniowa, co potwierdza też laboratorium 1 (sieć MLP z
+        aktywacją liniową działała prawie tak samo jak sieci nieliniowe).
+  \item Wyższy stopień wielomianu zwiększa dokładność na części uczącej (0.737 $\to$ 0.769), ale nie
+        poprawia walidacyjnej, czyli zwiększa lukę generalizacji.
+  \item Jądro gaussowskie przy $C=1$ wypada najsłabiej i ma najwięcej wektorów wspierających.
+        Eksperyment 2 pokazuje, że wynika to z doboru $C$, a nie z samego jądra: przy $C=10$ rbf
+        osiąga najlepszy wynik w całym badaniu.
+  \item Najmniej wektorów wspierających ma jądro liniowe, czyli najprostszy model.
+\end{itemize}
+
+\subsection{Eksperyment 2: wpływ parametru $C$}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{wyniki/wplyw_C_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej
+względem $C$; rbf, $\gamma=0.05$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{wyniki/wplyw_C_n_sv.png}
+\caption{Liczba wektorów wspierających względem $C$ (średnia i odch.\ std.\ z 10 powtórzeń).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{wyniki/wplyw_C_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla kolejnych wartości $C$, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rccccr}
+\toprule
+$C$ & Acc\textsubscript{CV} & Macro F1 & Acc (uczący) & $n_{SV}$ & Czas [s] \\
+\midrule
+0.1 & 0.638 $\pm$ 0.003 & 0.637 & 0.651 & 816.7 & 0.04 \\
+1 & 0.698 $\pm$ 0.005 & 0.697 & 0.737 & 707.7 & 0.04 \\
+10 & \textbf{0.732 $\pm$ 0.004} & 0.731 & 0.809 & 606.2 & 0.04 \\
+100 & 0.723 $\pm$ 0.008 & 0.723 & 0.877 & 524.0 & 0.08 \\
+1000 & 0.702 $\pm$ 0.011 & 0.701 & 0.929 & 468.7 & 0.30 \\
+10000 & 0.681 $\pm$ 0.012 & 0.680 & 0.975 & 433.8 & 1.39 \\
+100000 & 0.659 $\pm$ 0.013 & 0.658 & 0.999 & 403.3 & 3.79 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 2 (czas to średni czas uczenia jednego modelu).}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Zależność Accuracy\textsubscript{CV} od $C$ ma wyraźne maksimum dla $C = 10$ (0.732).
+  \item Dla małego $C$ (0.1) model jest \textbf{niedouczony}: dokładność na części uczącej i walidacyjnej
+        jest podobnie niska. Szeroki margines dopuszcza wiele błędów.
+  \item Dla dużego $C$ model jest \textbf{przetrenowany}: dokładność na części uczącej dochodzi do 0.999,
+        a walidacyjna spada do 0.659. Rośnie też odchylenie standardowe, więc wynik staje się mniej
+        stabilny.
+  \item Liczba wektorów wspierających maleje monotonicznie ze wzrostem $C$ (817 $\to$ 403): wąski margines
+        zawiera mniej punktów. Mniejsza liczba SV nie oznacza tu lepszej generalizacji.
+  \item Czas uczenia rośnie z $C$ prawie 100-krotnie, bo optymalizator potrzebuje więcej iteracji, żeby
+        dopasować się do trudnych punktów.
+\end{itemize}
+
+\subsection{Eksperyment 3: wpływ szerokości jądra $\sigma$}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{wyniki/wplyw_sigma_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej
+względem $\sigma$ ($\gamma = 1/(2\sigma^2)$); rbf, $C=1$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{wyniki/wplyw_sigma_n_sv.png}
+\caption{Liczba wektorów wspierających względem $\sigma$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{wyniki/wplyw_sigma_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla kolejnych wartości $\sigma$, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrcccr}
+\toprule
+$\gamma$ & $\sigma$ & Acc\textsubscript{CV} & Macro F1 & Acc (uczący) & $n_{SV}$ \\
+\midrule
+0.01 & 7.071 & 0.674 $\pm$ 0.004 & 0.673 & 0.691 & 756.5 \\
+0.05 & 3.162 & \textbf{0.698 $\pm$ 0.005} & 0.697 & 0.737 & 707.7 \\
+0.2 & 1.581 & 0.681 $\pm$ 0.006 & 0.680 & 0.788 & 746.7 \\
+1 & 0.707 & 0.626 $\pm$ 0.007 & 0.616 & 0.914 & 871.0 \\
+2.5 & 0.447 & 0.596 $\pm$ 0.007 & 0.565 & 0.987 & 914.2 \\
+5 & 0.316 & 0.572 $\pm$ 0.008 & 0.499 & 1.000 & 918.2 \\
+10 & 0.224 & 0.547 $\pm$ 0.004 & 0.405 & 1.000 & 920.4 \\
+50 & 0.100 & 0.532 $\pm$ 0.001 & 0.350 & 1.000 & 920.7 \\
+100 & 0.071 & 0.531 $\pm$ 0.000 & 0.347 & 1.000 & 920.7 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 3.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Najlepszy wynik daje $\sigma = 3.16$ ($\gamma = 0.05$). Wartości o rząd większe i mniejsze
+        dają gorsze wyniki.
+  \item Dla małego $\sigma$ ($\le 0.32$) model jest skrajnie \textbf{przetrenowany}: na części uczącej
+        osiąga 100\%, wektorami wspierającymi są prawie wszystkie punkty (920 z około 920), a na części
+        walidacyjnej przewiduje prawie zawsze klasę większościową (Acc $\to$ 0.531, macro F1 $\to$ 0.35).
+        Przy wąskim jądrze nowy punkt jest „daleko” od wszystkich punktów uczących, więc decyzję
+        wyznacza praktycznie tylko próg $b$.
+  \item Dla dużego $\sigma$ (7.07) granica decyzyjna jest zbyt gładka i wynik znów spada
+        (lekkie niedouczenie: dokładność na części uczącej tylko 0.69).
+  \item Liczba wektorów wspierających ma minimum w okolicy najlepszego $\sigma$, a dla małych $\sigma$
+        rośnie do liczby wszystkich punktów uczących.
+  \item Odchylenie standardowe dla bardzo małych $\sigma$ spada prawie do zera, ale tylko dlatego, że
+        model daje za każdym razem tę samą, trywialną odpowiedź.
+\end{itemize}
+
+%======================================================================
+\section{Podsumowanie i wybór modelu}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llccr}
+\toprule
+Eksperyment & Konfiguracja & Acc\textsubscript{CV} & Acc (uczący) & $n_{SV}$ \\
+\midrule
+0. Skalowanie & rbf, $C=1$, $\gamma=0.05$, dane surowe & 0.577 $\pm$ 0.006 & 0.994 & 919.6 \\
+ & rbf, $C=1$, $\gamma=0.05$, standaryzacja & 0.698 $\pm$ 0.005 & 0.737 & 707.7 \\
+\midrule
+1. Jądra & linear, $C=1$ & 0.723 $\pm$ 0.005 & 0.737 & 613.3 \\
+ & poly $d=2$, $C=1$ & 0.721 $\pm$ 0.006 & 0.751 & 659.0 \\
+ & poly $d=3$, $C=1$ & 0.723 $\pm$ 0.004 & 0.769 & 629.5 \\
+ & rbf, $C=1$, $\gamma=0.05$ & 0.698 $\pm$ 0.005 & 0.737 & 707.7 \\
+\midrule
+2. Wpływ $C$ & rbf, $\gamma=0.05$, $C=0.1$ & 0.638 $\pm$ 0.003 & 0.651 & 816.7 \\
+ & rbf, $\gamma=0.05$, $C=10$ & \textbf{0.732 $\pm$ 0.004} & 0.809 & 606.2 \\
+ & rbf, $\gamma=0.05$, $C=10^5$ & 0.659 $\pm$ 0.013 & 0.999 & 403.3 \\
+\midrule
+3. Wpływ $\sigma$ & rbf, $C=1$, $\sigma=3.16$ ($\gamma=0.05$) & 0.698 $\pm$ 0.005 & 0.737 & 707.7 \\
+ & rbf, $C=1$, $\sigma=0.07$ ($\gamma=100$) & 0.531 $\pm$ 0.000 & 1.000 & 920.7 \\
+\bottomrule
+\end{tabular}
+\caption{Zbiorcze zestawienie wybranych wyników (pełne wyniki w tabelach w sekcji 5).}
+\end{table}
+
+Zgodnie z przyjętym kryterium najlepszą konfiguracją jest \textbf{SVM z jądrem gaussowskim, $C = 10$,
+$\gamma = 0.05$ ($\sigma = 3.16$)}: Accuracy\textsubscript{CV} $= 0.732 \pm 0.004$. Ma ona przy tym
+jedno z najmniejszych odchyleń standardowych. Przewaga nad jądrem liniowym i wielomianowym przy $C=1$
+(0.723) wynosi około 2 odchyleń standardowych.
+
+Główne obserwacje:
+\begin{enumerate}
+  \item \textbf{Standaryzacja jest konieczna}: bez niej rbf traci 12 punktów procentowych, a jądro
+        wielomianowe w ogóle nie daje się nauczyć w rozsądnym czasie.
+  \item Parametry $C$ i $\sigma$ sterują kompromisem między niedouczeniem a przetrenowaniem. Duże $C$
+        i małe $\sigma$ prowadzą do przetrenowania (dokładność na części uczącej $\to 1$), małe $C$ i duże
+        $\sigma$ do niedouczenia.
+  \item Liczba wektorów wspierających opisuje złożoność modelu, ale zależy od parametrów w różny sposób:
+        maleje ze wzrostem $C$, a rośnie do liczby wszystkich punktów, gdy $\sigma$ maleje.
+  \item Dane mają w przybliżeniu liniową strukturę: jądro liniowe jest tylko nieznacznie gorsze od
+        najlepszego rbf. Wynik SVM (0.732) jest zbliżony do najlepszej sieci MLP z laboratorium 1 (0.740).
+\end{enumerate}
+
+Badania przeprowadzono metodą „jeden parametr naraz”, więc nie uwzględniają interakcji $C$ i $\gamma$.
+Możliwe, że w siatce $(C, \gamma)$ istnieje kombinacja lepsza niż $C=10$, $\gamma=0.05$. Wyniki walidacji
+krzyżowej są \textbf{oceną porównawczą} konfiguracji, a nie niezależnym testem końcowym, bo zadania
+dodatkowego z odłożonym zbiorem testowym nie realizowano.
+
+%======================================================================
+\section*{Pliki}
+\begin{itemize}
+  \item \texttt{wspolne\_svm.py}: wspólny protokół (podziały, standaryzacja, uczenie SVC, wykresy, tabele);
+  \item \texttt{01\_skalowanie.py}, \texttt{02\_jadra.py}, \texttt{03\_wplyw\_C.py},
+        \texttt{04\_wplyw\_gamma.py}: eksperymenty 0--3;
+  \item \texttt{wyniki/}: surowe wyniki (CSV), podsumowania i wykresy (również dla balanced accuracy,
+        macro F1 i liczby wektorów wspierających).
+\end{itemize}
+
+\end{document}

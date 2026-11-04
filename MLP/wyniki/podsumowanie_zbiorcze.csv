@@ -1,0 +1,13 @@
+eksperyment,wariant,acc_mean,acc_std,bacc_mean,bacc_std,f1_mean,f1_std,acc_train_mean,czas_s_mean
+"Funkcje aktywacji, (20, 10), adam",identity,0.723,0.0041,0.7268,0.0041,0.7226,0.0039,0.7368,0.7338
+"Funkcje aktywacji, (20, 10), adam",logistic,0.7057,0.0086,0.7089,0.0087,0.7053,0.0086,0.7217,0.8191
+"Funkcje aktywacji, (20, 10), adam",tanh,0.736,0.0048,0.7372,0.0048,0.7356,0.0048,0.7968,0.8489
+"Funkcje aktywacji, (20, 10), adam",relu,0.7229,0.0062,0.724,0.0064,0.7224,0.0063,0.799,0.7972
+"Algorytmy optymalizacji, (20, 10), relu",adam,0.7229,0.0062,0.724,0.0064,0.7224,0.0063,0.799,0.9271
+"Algorytmy optymalizacji, (20, 10), relu",sgd_momentum,0.6322,0.0099,0.6316,0.0105,0.6298,0.0111,0.649,0.8593
+"Algorytmy optymalizacji, (20, 10), relu",sgd,0.5597,0.0194,0.5541,0.0204,0.5195,0.0362,0.5558,0.8315
+"Architektury, relu, adam",(10),0.7111,0.008,0.7132,0.008,0.7108,0.008,0.7425,0.7294
+"Architektury, relu, adam",(20),0.7242,0.0082,0.7262,0.0081,0.7239,0.0083,0.7651,0.7501
+"Architektury, relu, adam",(50),0.7321,0.0075,0.7338,0.0077,0.7317,0.0075,0.7939,0.8534
+"Architektury, relu, adam","(20, 10)",0.7229,0.0062,0.724,0.0064,0.7224,0.0063,0.799,0.8586
+"Architektury, relu, adam","(20, 20)",0.7261,0.0052,0.7271,0.0054,0.7256,0.0052,0.8091,0.9281

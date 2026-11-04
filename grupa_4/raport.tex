@@ -1,0 +1,467 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[polish]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{hyperref}
+
+\lstset{basicstyle=\ttfamily\small, frame=single, backgroundcolor=\color{gray!8},
+        columns=fullflexible, keepspaces=true}
+\captionsetup{font=small}
+
+\title{Laboratorium 1\\Jednokierunkowa wielowarstwowa sieć neuronowa typu MLP}
+\author{Grupa 4}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{Zbiór danych:} Diabetic Retinopathy Debrecen\\
+\textbf{Plik:} \texttt{G2\_S12\_\_b03\_diabetic\_retinopathy\_\_v01.csv}\\
+\textbf{Środowisko:} Python 3.12, numpy, pandas, scikit-learn (\texttt{MLPClassifier}), matplotlib
+
+%======================================================================
+\section{Cel ćwiczenia}
+
+Celem ćwiczenia jest zaprojektowanie sieci MLP uczonej wsteczną propagacją błędu i zbadanie
+jej zdolności uogólniania w zadaniu klasyfikacji. Porównano wpływ trzech elementów konfiguracji:
+funkcji aktywacji w warstwach ukrytych, algorytmu optymalizacji parametrów sieci oraz architektury
+(liczby warstw ukrytych i neuronów). Zdolność uogólniania oceniano powtarzaną k-krotną walidacją krzyżową.
+
+%======================================================================
+\section{Przygotowanie danych}
+
+\subsection{Opis zbioru}
+
+Każdy rekord opisuje jedno zdjęcie dna oka. Cechy wyznaczono automatycznie algorytmami analizy
+obrazu. Klasa 1 oznacza obecność oznak retinopatii cukrzycowej.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ll}
+\toprule
+Liczba rekordów & 1151 \\
+Liczba cech & 19 \\
+Liczba klas & 2 (\texttt{target} $\in \{0, 1\}$) \\
+Braki danych & brak \\
+Zduplikowane wiersze & 5 (pozostawione, ok.\ 0.4\% zbioru) \\
+\bottomrule
+\end{tabular}
+\caption{Podstawowe informacje o zbiorze.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Klasa & Liczba rekordów & Udział \\
+\midrule
+0 -- brak oznak retinopatii & 540 & 46.9\% \\
+1 -- oznaki retinopatii & 611 & 53.1\% \\
+\bottomrule
+\end{tabular}
+\caption{Rozkład klas.}
+\end{table}
+
+Klasy są prawie zrównoważone, dlatego głównym kryterium oceny jest dokładność (accuracy).
+Balanced accuracy i macro F1 podano pomocniczo.
+
+\subsection{Rodzaje cech i kodowanie}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llll}
+\toprule
+Grupa & Cechy & Typ & Zakres \\
+\midrule
+Jakość i wstępne badanie & \texttt{quality}, \texttt{pre\_screening} & binarne 0/1 & -- \\
+Mikrotętniaki & \texttt{ma1}--\texttt{ma6} & ilościowe całkowite & 1--151 \\
+Wysięki & \texttt{exudate1}--\texttt{exudate8}$^{*}$ & ilościowe ciągłe & 0--404 \dots\ 0--3 \\
+Geometria & \texttt{macula\_opticdisc\_distance} & ilościowa ciągła & 0.37--0.59 \\
+ & \texttt{opticdisc\_diameter} & ilościowa ciągła & 0.06--0.22 \\
+Klasyfikator AM/FM & \texttt{am\_fm\_classification} & binarna 0/1 & -- \\
+\bottomrule
+\end{tabular}
+\caption{Cechy zbioru. $^{*}$ W pliku czwarta kolumna wysięków ma zdublowaną nazwę
+\texttt{exudate3.1}; w rzeczywistości jest to cecha \texttt{exudate4}.}
+\end{table}
+
+W zbiorze nie ma cech kategorycznych o więcej niż dwóch wartościach ani cech tekstowych.
+Cechy binarne są już zakodowane jako 0/1, więc \textbf{kodowanie (np.\ one-hot) nie jest potrzebne}.
+Typy cech rozpoznano w skrypcie \texttt{01\_dane.py}: cecha przyjmująca tylko wartości $\{0, 1\}$
+jest traktowana jako binarna.
+
+\subsection{Standaryzacja}
+
+Zastosowano standaryzację \texttt{StandardScaler}, $z = (x - \mu)/\sigma$. Uzasadnienie:
+\begin{itemize}
+  \item skale cech różnią się o kilka rzędów wielkości (\texttt{opticdisc\_diameter} $\approx 0.1$,
+        \texttt{exudate1} do $\approx 400$);
+  \item sieć jest uczona gradientowo ze wspólnym współczynnikiem uczenia; bez standaryzacji cechy
+        o dużych wartościach dominowałyby gradient;
+  \item funkcje \texttt{logistic} i \texttt{tanh} nasycają się przy dużych pobudzeniach, a gradient zanika;
+  \item regularyzacja L2 (\texttt{alpha}) karze wszystkie wagi jednakowo, co ma sens tylko przy
+        porównywalnej skali cech.
+\end{itemize}
+Aby uniknąć wycieku danych, w \textbf{każdym foldzie tworzony jest nowy scaler}, dopasowany wyłącznie
+do części uczącej i stosowany do części uczącej i walidacyjnej.
+
+%======================================================================
+\section{Podstawy teoretyczne modelu MLP}
+
+\subsection{Budowa sieci}
+
+Sieć MLP składa się z warstwy wejściowej, jednej lub kilku warstw ukrytych oraz warstwy wyjściowej.
+Neurony sąsiednich warstw połączone są każdy z każdym, a sygnał płynie w jednym kierunku.
+Wyjście neuronu $j$ w warstwie $l$:
+\begin{equation}
+a_j^{(l)} = f\Big(\sum_i w_{ji}^{(l)} a_i^{(l-1)} + b_j^{(l)}\Big),
+\end{equation}
+gdzie $w$ to wagi, $b$ to próg (bias), a $f$ to funkcja aktywacji. W zadaniu binarnym
+\texttt{MLPClassifier} ma jeden neuron wyjściowy z funkcją logistyczną. Jego wyjście jest oszacowaniem
+$\hat{p}(y=1 \mid \mathbf{x})$, a decyzja zapada przy progu 0.5. W badaniach sieć ma 19 wejść,
+jedną lub dwie warstwy ukryte i jeden neuron wyjściowy.
+
+\subsection{Funkcje aktywacji}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lllll}
+\toprule
+Funkcja & sklearn & MATLAB & Wzór & Zakres \\
+\midrule
+liniowa & \texttt{identity} & purelin & $f(z) = z$ & $(-\infty, \infty)$ \\
+sigmoidalna & \texttt{logistic} & logsig & $f(z) = 1/(1+e^{-z})$ & $(0, 1)$ \\
+tangens hiperboliczny & \texttt{tanh} & tansig & $f(z) = \tanh z$ & $(-1, 1)$ \\
+ReLU & \texttt{relu} & poslin & $f(z) = \max(0, z)$ & $[0, \infty)$ \\
+\bottomrule
+\end{tabular}
+\caption{Badane funkcje aktywacji.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{identity}: złożenie warstw liniowych jest funkcją liniową, więc sieć jest równoważna
+        regresji logistycznej i tworzy liniową granicę decyzyjną.
+  \item \textbf{logistic}: pochodna wynosi najwyżej 0.25 i maleje przy $|z| \gg 0$, przez co gradient
+        zanika w kolejnych warstwach i uczenie jest wolne.
+  \item \textbf{tanh}: funkcja antysymetryczna o średniej wyjścia bliskiej zeru; pochodna w zerze
+        wynosi 1, dlatego zwykle uczy się szybciej niż \texttt{logistic}.
+  \item \textbf{ReLU}: tania obliczeniowo i nienasycająca się dla $z > 0$; neurony z $z < 0$ mają
+        zerowy gradient.
+\end{itemize}
+W \texttt{MLPClassifier} wybrana funkcja aktywacji obowiązuje we wszystkich warstwach ukrytych.
+
+\subsection{Funkcja straty i wsteczna propagacja błędu}
+
+Uczenie minimalizuje entropię krzyżową z regularyzacją L2:
+\begin{equation}
+E = -\frac{1}{L}\sum_{l=1}^{L}\Big[y_l \ln \hat{p}_l + (1-y_l)\ln(1-\hat{p}_l)\Big]
+    + \frac{\alpha}{2L}\sum w^2 .
+\end{equation}
+Gradient $\partial E/\partial w$ wyznacza się metodą \textbf{wstecznej propagacji błędu}: błąd z warstwy
+wyjściowej jest przenoszony do wcześniejszych warstw zgodnie z regułą łańcuchową i w każdej warstwie
+mnożony przez pochodną $f'(z)$. Dlatego kształt $f'$ (nasycanie, zerowy gradient) bezpośrednio wpływa
+na szybkość uczenia.
+
+\subsection{Algorytmy optymalizacji}
+
+\begin{itemize}
+  \item \textbf{SGD}: $w \leftarrow w - \eta \nabla E$ liczone na mini-paczce; jeden stały krok $\eta$
+        dla wszystkich wag.
+  \item \textbf{SGD z momentum Nesterova}: $v \leftarrow \mu v - \eta \nabla E(w + \mu v)$,
+        $w \leftarrow w + v$; uśrednianie kierunku ruchu przyspiesza uczenie na płaskich odcinkach.
+  \item \textbf{Adam}: krok skalowany średnimi kroczącymi gradientu i jego kwadratu, czyli
+        adaptacyjny krok osobno dla każdej wagi.
+\end{itemize}
+L-BFGS nie obsługuje \texttt{partial\_fit}, więc nie da się dla niego wyznaczyć krzywych po epokach,
+dlatego go pominięto. W scikit-learn nie ma też odpowiedników metod SCG (\texttt{trainscg}) i
+Levenberga--Marquardta (\texttt{trainlm}) z MATLAB-a.
+
+\subsection{Niedouczenie i przetrenowanie}
+
+Niedouczenie oznacza słaby wynik zarówno na danych uczących, jak i walidacyjnych (model zbyt prosty
+lub uczenie niezakończone). Przetrenowanie oznacza wysoką dokładność na danych uczących i wyraźnie
+niższą na walidacyjnych. Dlatego oprócz dokładności walidacyjnej zapisywano dokładność na części
+uczącej (\textit{acc\_train}); różnica \textit{acc\_train} $-$ Accuracy\textsubscript{CV} to luka generalizacji.
+
+%======================================================================
+\section{Protokół oceny i sposób strojenia}
+
+\subsection{Powtarzana walidacja krzyżowa}
+
+Parametry ustalone \textbf{przed rozpoczęciem badań}: $k = 5$ foldów (stratyfikowanych),
+$n = 10$ powtórzeń, czyli 50 podziałów; ziarno podziałów 42; 500 epok uczenia.
+
+\begin{lstlisting}[language=Python]
+cv = RepeatedStratifiedKFold(n_splits=5, n_repeats=10, random_state=42)
+splits = list(cv.split(X, y))
+\end{lstlisting}
+
+\begin{itemize}
+  \item Indeksy wszystkich 50 podziałów wygenerowano \textbf{raz} i użyto we wszystkich eksperymentach,
+        więc każda konfiguracja jest oceniana na tych samych rekordach uczących i walidacyjnych.
+  \item Dla każdego podziału i każdej konfiguracji tworzono \textbf{nową sieć}.
+  \item Ziarno inicjalizacji wag: \texttt{random\_state = split\_id}, czyli w danym podziale wszystkie
+        porównywane konfiguracje startują z tego samego ziarna.
+\end{itemize}
+
+Dla jednego podziału: (1) wydzielenie surowych danych uczących i walidacyjnych; (2) nowy
+\texttt{StandardScaler} dopasowany do części uczącej; (3) przekształcenie obu części; (4) dla każdej
+konfiguracji nowa sieć, uczenie przez 500 epok metodą \texttt{partial\_fit} (jedno wywołanie = jedna
+epoka) i ocena na części walidacyjnej po każdej epoce.
+
+Liczbę epok początkowo ustalono na 200, ale krzywe uczenia (zwłaszcza dla \texttt{logistic} i SGD)
+wciąż rosły, czyli uczenie nie było zakończone. Dlatego wszystkie eksperymenty powtórzono dla 500 epok.
+
+\subsection{Miary}
+
+Accuracy\textsubscript{CV} w jednym powtórzeniu to średnia dokładność z $k = 5$ foldów. Średnią i
+odchylenie standardowe (dzielnik $n-1$) liczono z $n = 10$ powtórzeń. Pomocniczo zapisano balanced
+accuracy, macro F1, dokładność na części uczącej i czas uczenia.
+
+\subsection{Parametry stałe}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ll}
+\toprule
+Parametr & Wartość \\
+\midrule
+\texttt{batch\_size} & \texttt{'auto'} $= \min(200, N_\text{train})$ \\
+\texttt{learning\_rate\_init} & 0.001 \\
+\texttt{alpha} (L2) & 0.0001 \\
+\texttt{shuffle} & True \\
+\texttt{momentum}, \texttt{nesterovs\_momentum} (SGD) & 0.9 / True; bez momentum: 0.0 / False \\
+\bottomrule
+\end{tabular}
+\caption{Parametry niebędące przedmiotem porównania (wartości domyślne scikit-learn).}
+\end{table}
+
+\subsection{Plan eksperymentów}
+
+W każdym eksperymencie zmieniano tylko jeden element konfiguracji:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lll}
+\toprule
+Eksperyment & Stałe & Porównywane warianty \\
+\midrule
+1. Funkcje aktywacji & (20, 10), adam & identity, logistic, tanh, relu \\
+2. Algorytmy optymalizacji & (20, 10), relu & adam, SGD z momentum, SGD bez momentum \\
+3. Architektury & relu, adam & (10), (20), (50), (20, 10), (20, 20) \\
+\bottomrule
+\end{tabular}
+\caption{Plan eksperymentów.}
+\end{table}
+Takie podejście pozwala ocenić wpływ pojedynczego parametru, ale nie pozwala ocenić interakcji
+między parametrami.
+
+\subsection{Kryterium wyboru modelu}
+
+Za najlepszą uznaje się konfigurację o \textbf{najwyższej średniej Accuracy\textsubscript{CV} po 500
+epokach}. Gdy różnica średnich jest mniejsza niż odchylenie standardowe, preferuje się konfigurację
+o mniejszym odchyleniu lub prostszą (mniej parametrów).
+
+%======================================================================
+\section{Wyniki}
+
+\subsection{Eksperyment 1: funkcje aktywacji}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{wyniki/aktywacje_epoki_acc.png}
+\caption{Średnia (z pasmem $\pm$ odch.\ std.) i odchylenie standardowe Accuracy\textsubscript{CV}
+względem epoki; (20, 10), adam.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{wyniki/aktywacje_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} po 500 epokach, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Aktywacja & Acc\textsubscript{CV} & Balanced acc & Macro F1 & Acc (uczący) \\
+\midrule
+identity & 0.736 $\pm$ 0.005 & 0.740 $\pm$ 0.006 & 0.736 $\pm$ 0.005 & 0.747 \\
+logistic & \textbf{0.740 $\pm$ 0.005} & 0.742 $\pm$ 0.005 & 0.739 $\pm$ 0.005 & 0.772 \\
+tanh & 0.734 $\pm$ 0.006 & 0.734 $\pm$ 0.006 & 0.733 $\pm$ 0.006 & 0.847 \\
+relu & 0.725 $\pm$ 0.007 & 0.725 $\pm$ 0.007 & 0.724 $\pm$ 0.007 & 0.851 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 1 po 500 epokach.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Funkcje różnią się przede wszystkim \textbf{szybkością uczenia}. \texttt{tanh} osiąga
+        $\approx 0.73$ już po około 150 epokach, \texttt{logistic} uczy się najwolniej (nasycanie,
+        pochodna $\le 0.25$) i dochodzi do tego poziomu dopiero po około 400 epokach.
+  \item Po 500 epokach wyniki są zbliżone: \texttt{logistic}, \texttt{identity} i \texttt{tanh} różnią się
+        o mniej niż jedno odchylenie standardowe. Najwyższą średnią uzyskała \texttt{logistic}.
+  \item Sieć z aktywacją liniową (\texttt{identity}), równoważna regresji logistycznej, osiąga prawie
+        ten sam wynik co sieci nieliniowe. Oznacza to, że w tym zbiorze dominuje zależność w przybliżeniu
+        liniowa, a nieliniowość daje niewielki zysk.
+  \item \texttt{tanh} i \texttt{relu} mają najwyższą dokładność na części uczącej (0.85) przy niższej
+        walidacyjnej, czyli największą lukę generalizacji (ok.\ 0.11--0.13). Krzywa \texttt{tanh} przestaje
+        rosnąć po około 200 epokach, co wskazuje na początek przetrenowania.
+\end{itemize}
+
+\subsection{Eksperyment 2: algorytmy optymalizacji}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{wyniki/optymalizatory_epoki_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} względem epoki; (20, 10), relu.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{wyniki/optymalizatory_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} po 500 epokach, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Algorytm & Acc\textsubscript{CV} & Balanced acc & Macro F1 & Acc (uczący) \\
+\midrule
+adam & \textbf{0.725 $\pm$ 0.007} & 0.725 $\pm$ 0.007 & 0.724 $\pm$ 0.007 & 0.851 \\
+SGD z momentum & 0.682 $\pm$ 0.007 & 0.684 $\pm$ 0.007 & 0.681 $\pm$ 0.007 & 0.708 \\
+SGD bez momentum & 0.589 $\pm$ 0.017 & 0.584 $\pm$ 0.018 & 0.573 $\pm$ 0.031 & 0.592 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 2 po 500 epokach.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Adam zdecydowanie wygrywa: osiąga $\approx 0.72$ po około 150 epokach i dalej się stabilizuje.
+  \item SGD przy $\eta = 0.001$ jest \textbf{niedouczony}: jego krzywe po 500 epokach wciąż rosną, a
+        dokładność na części uczącej jest prawie taka sama jak walidacyjna (brak przetrenowania,
+        model po prostu nie zdążył się nauczyć). Przy tym samym $\eta$ adaptacyjny krok Adama jest
+        znacznie skuteczniejszy.
+  \item Momentum wyraźnie przyspiesza SGD (+9 punktów procentowych) i zmniejsza rozrzut wyników.
+  \item SGD bez momentum ma największe odchylenie standardowe, bo wynik silnie zależy od
+        losowej inicjalizacji.
+\end{itemize}
+
+\subsection{Eksperyment 3: architektury}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{wyniki/architektury_epoki_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} względem epoki; relu, adam.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{wyniki/architektury_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} po 500 epokach, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Architektura & Acc\textsubscript{CV} & Balanced acc & Macro F1 & Acc (uczący) \\
+\midrule
+(10) & 0.733 $\pm$ 0.008 & 0.735 $\pm$ 0.008 & 0.733 $\pm$ 0.008 & 0.778 \\
+(20) & \textbf{0.735 $\pm$ 0.006} & 0.736 $\pm$ 0.006 & 0.735 $\pm$ 0.006 & 0.801 \\
+(50) & 0.735 $\pm$ 0.005 & 0.736 $\pm$ 0.005 & 0.734 $\pm$ 0.005 & 0.838 \\
+(20, 10) & 0.725 $\pm$ 0.007 & 0.725 $\pm$ 0.007 & 0.724 $\pm$ 0.007 & 0.851 \\
+(20, 20) & 0.724 $\pm$ 0.008 & 0.724 $\pm$ 0.008 & 0.723 $\pm$ 0.008 & 0.864 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 3 po 500 epokach.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Sieci z \textbf{jedną warstwą ukrytą} wypadają lepiej niż z dwiema (o ok.\ 1 punkt procentowy).
+  \item Większa liczba neuronów w jednej warstwie przyspiesza uczenie: (50) osiąga 0.72 po około
+        100 epokach, (10) dopiero po około 300. Po 500 epokach (10), (20) i (50) dają praktycznie ten
+        sam wynik.
+  \item Wraz ze wzrostem liczby parametrów rośnie dokładność na części uczącej (0.78 $\to$ 0.86), a
+        walidacyjna nie rośnie, a nawet spada. Większa sieć zaczyna dopasowywać się do szumu
+        (przetrenowanie), co jest szczególnie widoczne dla (20, 20).
+  \item Przy 1151 rekordach i w przybliżeniu liniowej zależności dodatkowa warstwa nie przynosi
+        korzyści, a zwiększa lukę generalizacji.
+\end{itemize}
+
+%======================================================================
+\section{Podsumowanie i wybór modelu}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llcccr}
+\toprule
+Eksperyment & Wariant & Acc\textsubscript{CV} & Macro F1 & Acc (uczący) & Czas [s] \\
+\midrule
+Aktywacje & identity & 0.736 $\pm$ 0.005 & 0.736 & 0.747 & 2.42 \\
+(20, 10), adam & logistic & \textbf{0.740 $\pm$ 0.005} & 0.739 & 0.772 & 2.57 \\
+ & tanh & 0.734 $\pm$ 0.006 & 0.733 & 0.847 & 2.73 \\
+ & relu & 0.725 $\pm$ 0.007 & 0.724 & 0.851 & 2.65 \\
+\midrule
+Optymalizatory & adam & 0.725 $\pm$ 0.007 & 0.724 & 0.851 & 2.59 \\
+(20, 10), relu & SGD z momentum & 0.682 $\pm$ 0.007 & 0.681 & 0.708 & 2.44 \\
+ & SGD bez momentum & 0.589 $\pm$ 0.017 & 0.573 & 0.592 & 2.41 \\
+\midrule
+Architektury & (10) & 0.733 $\pm$ 0.008 & 0.733 & 0.778 & 2.12 \\
+relu, adam & (20) & 0.735 $\pm$ 0.006 & 0.735 & 0.801 & 2.18 \\
+ & (50) & 0.735 $\pm$ 0.005 & 0.734 & 0.838 & 2.44 \\
+ & (20, 10) & 0.725 $\pm$ 0.007 & 0.724 & 0.851 & 2.47 \\
+ & (20, 20) & 0.724 $\pm$ 0.008 & 0.723 & 0.864 & 2.62 \\
+\bottomrule
+\end{tabular}
+\caption{Zbiorcze zestawienie wyników po 500 epokach (średnia $\pm$ odch.\ std.\ z 10 powtórzeń CV;
+czas to średni czas uczenia jednej sieci przez 500 epok).}
+\end{table}
+
+Zgodnie z przyjętym kryterium najlepsza jest konfiguracja \textbf{(20, 10), logistic, adam}:
+Accuracy\textsubscript{CV} $= 0.740 \pm 0.005$. Ma ona również najmniejsze odchylenie standardowe
+w swoim eksperymencie i małą lukę generalizacji (0.03).
+
+Różnice między najlepszymi wariantami (logistic, identity, (20), (50), tanh) są jednak mniejsze
+niż jedno odchylenie standardowe, więc nie można ich uznać za istotne. Wszystkie dobre konfiguracje
+osiągają dokładność około 0.73--0.74. Jeśli priorytetem jest prostota, sensowną alternatywą jest sieć
+z jedną warstwą (20) neuronów, z mniejszą liczbą parametrów przy praktycznie tym samym wyniku.
+
+Główne obserwacje:
+\begin{enumerate}
+  \item Największy wpływ na wynik ma \textbf{algorytm optymalizacji}: przy $\eta = 0.001$ tylko Adam
+        uczy się w rozsądnej liczbie epok, a SGD pozostaje niedouczony.
+  \item Funkcja aktywacji wpływa głównie na \textbf{szybkość uczenia}, a w mniejszym stopniu na
+        końcową dokładność.
+  \item Zwiększanie złożoności sieci (druga warstwa, więcej neuronów) zwiększa dopasowanie do danych
+        uczących, ale nie poprawia generalizacji.
+\end{enumerate}
+
+Wyniki walidacji krzyżowej są \textbf{oceną porównawczą} konfiguracji, a nie niezależnym testem
+końcowym: wszystkie dane użyto do wyboru konfiguracji, a zadania dodatkowego z odłożonym zbiorem
+testowym nie realizowano.
+
+%======================================================================
+\section*{Pliki}
+\begin{itemize}
+  \item \texttt{01\_dane.py}: analiza danych (rekordy, klasy, typy cech, zakresy);
+  \item \texttt{wspolne.py}: wspólny protokół (podziały, standaryzacja, pętla epok, wykresy, tabele);
+  \item \texttt{02\_aktywacje.py}, \texttt{03\_optymalizatory.py}, \texttt{04\_architektury.py}: eksperymenty 1--3;
+  \item \texttt{05\_podsumowanie.py}: tabela zbiorcza i wybór najlepszej konfiguracji;
+  \item \texttt{wyniki/}: surowe wyniki (CSV), podsumowania i wykresy (również dla balanced accuracy i macro F1).
+\end{itemize}
+
+\end{document}
