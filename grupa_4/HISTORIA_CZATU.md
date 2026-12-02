@@ -138,6 +138,60 @@ Propozycja testu „surowe vs standaryzowane”: użytkownik wybrał **nic nie z
 - `svm/raport_svm.tex` → `svm/raport_svm.pdf`: dane, teoria SVM (margines, C, SV, jądra, σ ↔ γ, MATLAB ↔ SVC), protokół + plan z wartościami parametrów, wyniki 4 eksperymentów (wykresy, boxploty, n_sv, tabele, wnioski), tabela zbiorcza, wybór modelu.
 - Najlepszy model: **rbf, C=10, γ=0.05 (σ=3.16), acc_CV = 0.732 ± 0.004**. Siatki (C, γ) i zadania dodatkowego nie robiono, co jest zaznaczone w raporcie.
 
+### 17. Jeden wspólny raport dla wszystkich laboratoriów
+**Prośba:** raport ma być jeden wspólny ze wszystkich laboratoriów; autor: **Michał Bujas, Lab04**.
+
+**Zrobione:**
+- `raport.tex` → `raport.pdf` (w `H:\grupa_4`): strona tytułowa, spis treści, wspólna część „Zbiór danych” (opis, cechy, wspólny protokół), `Część I – MLP`, `Część II – SVM` (sekcje numerowane I.1…, II.1…), „Porównanie modeli” (MLP 0.740 vs SVM 0.732 na tych samych podziałach), „Pliki”. Kompilacja bez ostrzeżeń.
+- Usunięty osobny `svm/raport_svm.tex/.pdf`.
+- Kolejne laboratoria będą dopisywane jako kolejne części tego samego raportu.
+
+### 18. SVM: siatka (C, γ), mapa cieplna, Acc = f(σ) dla różnych C
+**Prośby:** mapa cieplna; wykres z Acc na osi pionowej i σ na poziomej, wszystkie C na jednym wykresie.
+
+**Zrobione:**
+- `svm/05_siatka_C_gamma.py`: 7 × 9 = 63 kombinacje, te same 50 podziałów. Jeden rdzeń zająłby ~12 min, więc w `wspolne_svm.py` dodane `n_jobs` (joblib, równolegle po podziałach, wyniki identyczne); całość ~6 min. Jeśli `siatka_wyniki.csv` istnieje, skrypt tylko rysuje wykresy.
+- Wykresy: `siatka_mapa_acc.png`, `siatka_mapa_acc_train.png`, `siatka_mapa_n_sv.png` (białe liczby na ciemnych polach), `siatka_acc_od_sigma.png`.
+- **Wynik:** najlepsza kombinacja **C=100, γ=0.01 (σ=7.07): 0.749 ± 0.005**, lepsza niż C=10, γ=0.05 (0.732) i niż MLP (0.740). Silna interakcja C–γ (pas na przekątnej mapy); optimum na brzegu siatki.
+- Raport zaktualizowany: plan (eksp. 4), nowa podsekcja z wykresami i wnioskami, podsumowanie SVM (nowy najlepszy model), porównanie modeli (SVM 0.749 vs MLP 0.740 z zastrzeżeniem o większym przeszukaniu dla SVM), lista plików.
+
+---
+
+## 2026-12-02
+
+### 19. Laboratorium 3 – drzewo decyzyjne CART
+**Prośba:** instrukcja nr 3 (`laboratorium_3_cart.pdf`), ten sam zbiór.
+
+**Zrobione (folder `cart/`):**
+- `INSTRUKCJA_CART.md` (notatki, parametry ustalone przed oceną); bez standaryzacji (drzewo niewrażliwe na skalę), brak cech nominalnych, więc bez kodowania; bez zadania dodatkowego.
+- `wspolne_cart.py` + `01_kryterium.py`, `02_glebokosc.py`, `03_min_lisc.py`, `04_min_podzial.py`, `05_wybrane_drzewo.py`. Całość liczy się w kilkanaście sekund.
+- Interakcja leaf ↔ split: badając jeden, drugi na wartości minimalnej (leaf=1, split=2).
+
+**Wyniki (acc_CV):**
+- Kryterium (depth=5): gini 0.632 ± 0.005, entropy 0.629 ± 0.005, czyli bez różnicy.
+- max_depth {2…10, brak}: 0.626–0.637 (płasko); acc_train 0.65 → 1.00, liście 4 → 178.
+- min_samples_leaf {1…50}: najlepsze **50: 0.641 ± 0.007** (na brzegu zakresu), luka 0.37 → 0.06.
+- min_samples_split {2…100}: najlepsze 100: 0.633.
+- Eksp. 5: połączone (gini, depth=6, leaf=50, split=100) 0.640 ± 0.007, 11.9 liści, remis z samym leaf=50 (0.641, 14.2 liści), więc wybrane połączone (mniej liści). Na całym zbiorze: głębokość 6, 14 liści.
+- Reguły: korzeń `exudate7`, potem `ma1`; R3: exudate7 > 0.216 → klasa 1 (97%). Warunki na tej samej cesze łączone w przedziały; `exudate3.1` opisane jako `exudate4`.
+
+**Raport:** dodana `Część III – CART` (przygotowanie danych, teoria: Gini/entropia/ograniczenia/interakcja, protokół + plan, 5 eksperymentów z wykresami i wnioskami, rysunek drzewa, 14 reguł + interpretacja, podsumowanie), CART w porównaniu modeli (0.640 vs MLP 0.740 / SVM 0.749), lista plików. Kompilacja bez ostrzeżeń.
+
+### 20. Czy gini i entropy są liczone osobno?
+**Odpowiedź:** tylko w eksp. 1 (depth=5); eksp. 2–4 przy gini (ustalony parametr, zgodnie z instrukcją).
+
+### 21. CART: siatka według schematu z tablicy + 3 najlepsze drzewa
+**Prośba (zdjęcie tablicy):** Acc_CV w funkcji głębokości d, osobne krzywe dla entropii i giniego oraz dla min. liczności liścia (2, 3, 4, 5), zakreślone maksimum, wniosek co najlepsze; drzewa dla 2–3 najlepszych konfiguracji, w tym jedno gini i jedno entropy.
+
+**Zrobione:**
+- Rysowanie drzewa i reguły przeniesione do `wspolne_cart.py` (`zapisz_drzewo`, `reguly`); `05_wybrane_drzewo.py` korzysta z nich (rysunek `drzewo.png`, reguły w `drzewo_reguly.txt`; stary `reguly.txt` usunięty).
+- `cart/06_siatka_glebokosc_lisc.py`: criterion {gini, entropy} × max_depth {2…8} × min_samples_leaf {2, 3, 4, 5, 10, 20, 50} (10, 20, 50 dodane, bo leaf=50 było najlepsze w eksp. 3), split=2; 98 konfiguracji, kilkadziesiąt sekund.
+- Wykres `siatka_acc_od_glebokosci.png` (2 panele gini | entropy, krzywe = leaf, czerwone kółko = maksimum), `siatka_boxplot_najlepsze.png`, `siatka_podsumowanie.csv`, drzewa `drzewo_top1..3.png` + reguły.
+
+**Wyniki / wniosek:** najlepsze **entropy, max_depth=6, min_samples_leaf=50: 0.642 ± 0.008** (14 liści); gini z tymi samymi parametrami 0.640 (to samo drzewo co w eksp. 5); entropy depth=8 leaf=50 0.640. Top 10 w przedziale 0.638–0.642 (w granicach 1 std). Oba kryteria mają ten sam korzeń (exudate7 ≤ 0.020); entropy używa exudate8 > 0.190 → klasa 1 (100%).
+
+**Raport:** nowe podsekcje „Eksperyment 6” (wykres, top 10, boxplot, wnioski) i „Wybór końcowy i wybrane drzewa” (3 rysunki, reguły drzewa 1 entropy i drzewa 2 gini, interpretacja); zaktualizowane: plan, podsumowanie (najlepsze drzewo = entropy 6/50), porównanie modeli (CART 0.642), lista plików.
+
 ## 2026-11-04
 
 ### 11. Raport w LaTeX-u

@@ -15,32 +15,39 @@
         columns=fullflexible, keepspaces=true}
 \captionsetup{font=small}
 
-\title{Laboratorium 1\\Jednokierunkowa wielowarstwowa sieć neuronowa typu MLP}
-\author{Grupa 4}
+% numeracja sekcji od 1 w kazdej czesci (laboratorium)
+\makeatletter
+\@addtoreset{section}{part}
+% szersze miejsce na numery typu II.3.1 w spisie tresci
+\renewcommand*\l@section{\@dottedtocline{1}{0em}{3em}}
+\renewcommand*\l@subsection{\@dottedtocline{2}{3em}{3.8em}}
+\makeatother
+\renewcommand{\thesection}{\Roman{part}.\arabic{section}}
+
+\title{Uczenie maszynowe\\Sprawozdanie z laboratoriów}
+\author{Michał Bujas\\Lab04}
 \date{\today}
 
 \begin{document}
+\sloppy
 \maketitle
+\tableofcontents
+\newpage
 
-\noindent\textbf{Zbiór danych:} Diabetic Retinopathy Debrecen\\
+%######################################################################
+\section*{Zbiór danych}
+\addcontentsline{toc}{part}{Zbiór danych}
+
+We wszystkich laboratoriach wykorzystano ten sam zbiór danych.
+
+\noindent\textbf{Zbiór:} Diabetic Retinopathy Debrecen\\
 \textbf{Plik:} \texttt{G2\_S12\_\_b03\_diabetic\_retinopathy\_\_v01.csv}\\
-\textbf{Środowisko:} Python 3.12, numpy, pandas, scikit-learn (\texttt{MLPClassifier}), matplotlib
+\textbf{Środowisko:} Python 3.12, numpy, pandas, scikit-learn, matplotlib
 
-%======================================================================
-\section{Cel ćwiczenia}
-
-Celem ćwiczenia jest zaprojektowanie sieci MLP uczonej wsteczną propagacją błędu i zbadanie
-jej zdolności uogólniania w zadaniu klasyfikacji. Porównano wpływ trzech elementów konfiguracji:
-funkcji aktywacji w warstwach ukrytych, algorytmu optymalizacji parametrów sieci oraz architektury
-(liczby warstw ukrytych i neuronów). Zdolność uogólniania oceniano powtarzaną k-krotną walidacją krzyżową.
-
-%======================================================================
-\section{Przygotowanie danych}
-
-\subsection{Opis zbioru}
+\subsection*{Opis zbioru}
 
 Każdy rekord opisuje jedno zdjęcie dna oka. Cechy wyznaczono automatycznie algorytmami analizy
-obrazu. Klasa 1 oznacza obecność oznak retinopatii cukrzycowej.
+obrazu. Klasa 1 oznacza obecność oznak retinopatii cukrzycowej. Zadanie jest klasyfikacją binarną.
 
 \begin{table}[H]
 \centering
@@ -70,9 +77,10 @@ Klasa & Liczba rekordów & Udział \\
 \end{table}
 
 Klasy są prawie zrównoważone, dlatego głównym kryterium oceny jest dokładność (accuracy).
-Balanced accuracy i macro F1 podano pomocniczo.
+Balanced accuracy i macro F1 podano pomocniczo. Klasyfikator przewidujący zawsze klasę większościową
+osiąga dokładność $611/1151 \approx 0.531$; jest to punkt odniesienia przy interpretacji wyników.
 
-\subsection{Rodzaje cech i kodowanie}
+\subsection*{Rodzaje cech i kodowanie}
 
 \begin{table}[H]
 \centering
@@ -98,7 +106,46 @@ Cechy binarne są już zakodowane jako 0/1, więc \textbf{kodowanie (np.\ one-ho
 Typy cech rozpoznano w skrypcie \texttt{01\_dane.py}: cecha przyjmująca tylko wartości $\{0, 1\}$
 jest traktowana jako binarna.
 
-\subsection{Standaryzacja}
+\subsection*{Wspólny protokół oceny}
+
+We wszystkich laboratoriach zastosowano ten sam protokół, ustalony \textbf{przed rozpoczęciem badań}:
+$k = 5$ foldów (stratyfikowanych), $n = 10$ powtórzeń, czyli 50 podziałów; ziarno podziałów 42.
+
+\begin{lstlisting}[language=Python]
+cv = RepeatedStratifiedKFold(n_splits=5, n_repeats=10, random_state=42)
+splits = list(cv.split(X, y))
+\end{lstlisting}
+
+\begin{itemize}
+  \item Indeksy wszystkich 50 podziałów wygenerowano \textbf{raz} i użyto we wszystkich eksperymentach,
+        więc każda konfiguracja jest oceniana na tych samych rekordach uczących i walidacyjnych.
+  \item Dla każdego podziału: (1) wydzielenie surowych danych uczących i walidacyjnych; (2) nowy
+        \texttt{StandardScaler} dopasowany wyłącznie do części uczącej (w laboratorium 3 pominięty,
+        bo drzewo nie wymaga standaryzacji); (3) przekształcenie obu części;
+        (4) dla każdej konfiguracji \textbf{nowy model} uczony od początku i oceniony na części walidacyjnej.
+  \item Accuracy\textsubscript{CV} w jednym powtórzeniu to średnia dokładność z 5 foldów. Średnią i
+        odchylenie standardowe (dzielnik $n-1$) liczono z 10 powtórzeń.
+  \item Pomocniczo zapisywano balanced accuracy, macro F1, dokładność na części uczącej (do oceny
+        przetrenowania; różnica \textit{acc\_train} $-$ Accuracy\textsubscript{CV} to luka generalizacji)
+        oraz czas uczenia.
+\end{itemize}
+
+Wyniki walidacji krzyżowej są \textbf{oceną porównawczą} konfiguracji, a nie niezależnym testem
+końcowym: wszystkie dane użyto do wyboru konfiguracji, a zadań dodatkowych z odłożonym zbiorem
+testowym nie realizowano.
+
+%######################################################################
+\part{Laboratorium 1: sieć neuronowa MLP}
+
+%======================================================================
+\section{Cel ćwiczenia}
+
+Celem ćwiczenia jest zaprojektowanie sieci MLP uczonej wsteczną propagacją błędu i zbadanie
+jej zdolności uogólniania w zadaniu klasyfikacji. Porównano wpływ trzech elementów konfiguracji:
+funkcji aktywacji w warstwach ukrytych, algorytmu optymalizacji parametrów sieci oraz architektury
+(liczby warstw ukrytych i neuronów). Opis danych i protokół oceny podano w części \emph{Zbiór danych}.
+
+\section{Standaryzacja}
 
 Zastosowano standaryzację \texttt{StandardScaler}, $z = (x - \mu)/\sigma$. Uzasadnienie:
 \begin{itemize}
@@ -110,8 +157,6 @@ Zastosowano standaryzację \texttt{StandardScaler}, $z = (x - \mu)/\sigma$. Uzas
   \item regularyzacja L2 (\texttt{alpha}) karze wszystkie wagi jednakowo, co ma sens tylko przy
         porównywalnej skali cech.
 \end{itemize}
-Aby uniknąć wycieku danych, w \textbf{każdym foldzie tworzony jest nowy scaler}, dopasowany wyłącznie
-do części uczącej i stosowany do części uczącej i walidacyjnej.
 
 %======================================================================
 \section{Podstawy teoretyczne modelu MLP}
@@ -188,45 +233,21 @@ Levenberga--Marquardta (\texttt{trainlm}) z MATLAB-a.
 
 Niedouczenie oznacza słaby wynik zarówno na danych uczących, jak i walidacyjnych (model zbyt prosty
 lub uczenie niezakończone). Przetrenowanie oznacza wysoką dokładność na danych uczących i wyraźnie
-niższą na walidacyjnych. Dlatego oprócz dokładności walidacyjnej zapisywano dokładność na części
-uczącej (\textit{acc\_train}); różnica \textit{acc\_train} $-$ Accuracy\textsubscript{CV} to luka generalizacji.
+niższą na walidacyjnych.
 
 %======================================================================
 \section{Protokół oceny i sposób strojenia}
 
-\subsection{Powtarzana walidacja krzyżowa}
-
-Parametry ustalone \textbf{przed rozpoczęciem badań}: $k = 5$ foldów (stratyfikowanych),
-$n = 10$ powtórzeń, czyli 50 podziałów; ziarno podziałów 42; 500 epok uczenia.
-
-\begin{lstlisting}[language=Python]
-cv = RepeatedStratifiedKFold(n_splits=5, n_repeats=10, random_state=42)
-splits = list(cv.split(X, y))
-\end{lstlisting}
-
+Zastosowano wspólny protokół opisany w części \emph{Zbiór danych}. Dodatkowo:
 \begin{itemize}
-  \item Indeksy wszystkich 50 podziałów wygenerowano \textbf{raz} i użyto we wszystkich eksperymentach,
-        więc każda konfiguracja jest oceniana na tych samych rekordach uczących i walidacyjnych.
-  \item Dla każdego podziału i każdej konfiguracji tworzono \textbf{nową sieć}.
   \item Ziarno inicjalizacji wag: \texttt{random\_state = split\_id}, czyli w danym podziale wszystkie
         porównywane konfiguracje startują z tego samego ziarna.
+  \item Każdą sieć uczono przez \textbf{500 epok} metodą \texttt{partial\_fit} (jedno wywołanie = jedna
+        epoka) i oceniano na części walidacyjnej po każdej epoce.
+  \item Liczbę epok początkowo ustalono na 200, ale krzywe uczenia (zwłaszcza dla \texttt{logistic} i
+        SGD) wciąż rosły, czyli uczenie nie było zakończone. Dlatego wszystkie eksperymenty powtórzono
+        dla 500 epok.
 \end{itemize}
-
-Dla jednego podziału: (1) wydzielenie surowych danych uczących i walidacyjnych; (2) nowy
-\texttt{StandardScaler} dopasowany do części uczącej; (3) przekształcenie obu części; (4) dla każdej
-konfiguracji nowa sieć, uczenie przez 500 epok metodą \texttt{partial\_fit} (jedno wywołanie = jedna
-epoka) i ocena na części walidacyjnej po każdej epoce.
-
-Liczbę epok początkowo ustalono na 200, ale krzywe uczenia (zwłaszcza dla \texttt{logistic} i SGD)
-wciąż rosły, czyli uczenie nie było zakończone. Dlatego wszystkie eksperymenty powtórzono dla 500 epok.
-
-\subsection{Miary}
-
-Accuracy\textsubscript{CV} w jednym powtórzeniu to średnia dokładność z $k = 5$ foldów. Średnią i
-odchylenie standardowe (dzielnik $n-1$) liczono z $n = 10$ powtórzeń. Pomocniczo zapisano balanced
-accuracy, macro F1, dokładność na części uczącej i czas uczenia.
-
-\subsection{Parametry stałe}
 
 \begin{table}[H]
 \centering
@@ -244,8 +265,6 @@ Parametr & Wartość \\
 \caption{Parametry niebędące przedmiotem porównania (wartości domyślne scikit-learn).}
 \end{table}
 
-\subsection{Plan eksperymentów}
-
 W każdym eksperymencie zmieniano tylko jeden element konfiguracji:
 
 \begin{table}[H]
@@ -259,16 +278,14 @@ Eksperyment & Stałe & Porównywane warianty \\
 3. Architektury & relu, adam & (10), (20), (50), (20, 10), (20, 20) \\
 \bottomrule
 \end{tabular}
-\caption{Plan eksperymentów.}
+\caption{Plan eksperymentów MLP.}
 \end{table}
 Takie podejście pozwala ocenić wpływ pojedynczego parametru, ale nie pozwala ocenić interakcji
 między parametrami.
 
-\subsection{Kryterium wyboru modelu}
-
-Za najlepszą uznaje się konfigurację o \textbf{najwyższej średniej Accuracy\textsubscript{CV} po 500
-epokach}. Gdy różnica średnich jest mniejsza niż odchylenie standardowe, preferuje się konfigurację
-o mniejszym odchyleniu lub prostszą (mniej parametrów).
+\paragraph{Kryterium wyboru modelu.} Za najlepszą uznaje się konfigurację o \textbf{najwyższej średniej
+Accuracy\textsubscript{CV} po 500 epokach}. Gdy różnica średnich jest mniejsza niż odchylenie
+standardowe, preferuje się konfigurację o mniejszym odchyleniu lub prostszą (mniej parametrów).
 
 %======================================================================
 \section{Wyniki}
@@ -427,7 +444,7 @@ relu, adam & (20) & 0.735 $\pm$ 0.006 & 0.735 & 0.801 & 2.18 \\
  & (20, 20) & 0.724 $\pm$ 0.008 & 0.723 & 0.864 & 2.62 \\
 \bottomrule
 \end{tabular}
-\caption{Zbiorcze zestawienie wyników po 500 epokach (średnia $\pm$ odch.\ std.\ z 10 powtórzeń CV;
+\caption{Zbiorcze zestawienie wyników MLP po 500 epokach (średnia $\pm$ odch.\ std.\ z 10 powtórzeń CV;
 czas to średni czas uczenia jednej sieci przez 500 epok).}
 \end{table}
 
@@ -450,18 +467,1076 @@ Główne obserwacje:
         uczących, ale nie poprawia generalizacji.
 \end{enumerate}
 
-Wyniki walidacji krzyżowej są \textbf{oceną porównawczą} konfiguracji, a nie niezależnym testem
-końcowym: wszystkie dane użyto do wyboru konfiguracji, a zadania dodatkowego z odłożonym zbiorem
-testowym nie realizowano.
+%######################################################################
+\part{Laboratorium 2: algorytm wektorów wspierających (SVM)}
 
 %======================================================================
-\section*{Pliki}
+\section{Cel ćwiczenia}
+
+Celem ćwiczenia jest zbadanie zdolności uogólniania klasyfikatora SVM (\texttt{SVC}) oraz wpływu
+funkcji jądra i parametrów modelu ($C$, $\gamma$, stopień wielomianu) na wyniki klasyfikacji.
+Analizowano również liczbę wektorów wspierających oraz wpływ skalowania cech. Opis danych i protokół
+oceny podano w części \emph{Zbiór danych}.
+
+\section{Standaryzacja}
+
+Przed badaniami przyjęto, że \textbf{standaryzacja jest potrzebna}:
+\begin{itemize}
+  \item jądro gaussowskie zależy od odległości euklidesowej $\|\mathbf{x}-\mathbf{x}'\|^2$; przy surowych
+        danych decyduje o niej kilka cech o dużej skali (\texttt{exudate1} do $\approx 400$), a cechy
+        takie jak \texttt{opticdisc\_diameter} ($\approx 0.1$) praktycznie nie mają wpływu;
+  \item jądra liniowe i wielomianowe zależą od iloczynu skalarnego $\langle \mathbf{x}, \mathbf{x}' \rangle$,
+        który również jest zdominowany przez cechy o dużej skali;
+  \item ta sama wartość $\gamma$ ma sens tylko wtedy, gdy wszystkie cechy mają porównywalną skalę.
+\end{itemize}
+Decyzję sprawdzono doświadczalnie (eksperyment 0).
+
+%======================================================================
+\section{Podstawy teoretyczne modelu SVM}
+
+\subsection{Klasyfikator o maksymalnym marginesie}
+
+SVM wyznacza hiperpłaszczyznę $\mathbf{w}^\top \phi(\mathbf{x}) + b = 0$, która rozdziela klasy
+$y_i \in \{-1, +1\}$ z możliwie największym marginesem. W wersji z miękkim marginesem rozwiązuje się
+zadanie
+\begin{equation}
+\min_{\mathbf{w}, b, \xi}\ \frac{1}{2}\|\mathbf{w}\|^2 + C \sum_{i=1}^{L} \xi_i
+\quad \text{przy } y_i\big(\mathbf{w}^\top \phi(\mathbf{x}_i) + b\big) \ge 1 - \xi_i,\ \xi_i \ge 0,
+\end{equation}
+gdzie zmienne $\xi_i$ dopuszczają naruszenia marginesu, a $C$ określa ich koszt:
+\begin{itemize}
+  \item \textbf{małe $C$}: szeroki margines, wiele naruszeń jest dopuszczalnych; model prostszy, ryzyko
+        niedouczenia;
+  \item \textbf{duże $C$}: wąski margines, model stara się poprawnie sklasyfikować prawie wszystkie
+        punkty uczące; ryzyko przetrenowania.
+\end{itemize}
+
+\subsection{Wektory wspierające}
+
+Rozwiązanie zadania dualnego ma postać
+\begin{equation}
+f(\mathbf{x}) = \operatorname{sign}\Big(\sum_{i \in SV} \alpha_i y_i K(\mathbf{x}_i, \mathbf{x}) + b\Big),
+\qquad 0 \le \alpha_i \le C .
+\end{equation}
+Niezerowe $\alpha_i$ mają tylko \textbf{wektory wspierające}, czyli punkty leżące na marginesie, wewnątrz
+niego lub po złej stronie granicy. Liczba wektorów wspierających opisuje złożoność modelu. Gdy prawie
+wszystkie punkty uczące są wektorami wspierającymi, model w praktyce zapamiętuje dane.
+
+\subsection{Funkcje jądra}
+
+Trik jądrowy zastępuje iloczyn skalarny $\langle\phi(\mathbf{x}), \phi(\mathbf{x}')\rangle$ funkcją jądra
+$K(\mathbf{x}, \mathbf{x}')$, dzięki czemu nie trzeba jawnie wyznaczać przekształcenia $\phi$.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llll}
+\toprule
+Jądro & MATLAB (\texttt{fitcsvm}) & \texttt{SVC} & $K(\mathbf{x}, \mathbf{x}')$ \\
+\midrule
+liniowe & linear & \texttt{linear} & $\langle \mathbf{x}, \mathbf{x}' \rangle$ \\
+wielomianowe & polynomial & \texttt{poly} & $(\gamma \langle \mathbf{x}, \mathbf{x}' \rangle + \text{coef0})^{d}$ \\
+gaussowskie & gaussian & \texttt{rbf} & $\exp(-\gamma \|\mathbf{x}-\mathbf{x}'\|^2)$ \\
+\bottomrule
+\end{tabular}
+\caption{Badane funkcje jądra.}
+\end{table}
+
+Dla jądra gaussowskiego zachodzi $\gamma = 1/(2\sigma^2)$, gdzie $\sigma$ to szerokość jądra. Na wykresach
+eksperymentu 3 pokazano wartości $\sigma = 1/\sqrt{2\gamma}$:
+\begin{itemize}
+  \item \textbf{duże $\sigma$} (małe $\gamma$): jądro „widzi” daleko, granica decyzyjna jest gładka,
+        a model zbliża się do liniowego;
+  \item \textbf{małe $\sigma$} (duże $\gamma$): wpływ każdego punktu jest lokalny, model tworzy „wyspy”
+        wokół punktów uczących i przetrenowuje się.
+\end{itemize}
+
+Odpowiedniki parametrów w MATLAB-ie: $C$ = \texttt{BoxConstraint}, stopień wielomianu =
+\texttt{PolynomialOrder}, dla jądra gaussowskiego \texttt{KernelScale} $= s$ odpowiada $\gamma = 1/s^2$.
+Dla jądra wielomianowego przyjęto \texttt{coef0} $= 1$, tak jak w MATLAB-ie.
+
+%======================================================================
+\section{Protokół oceny}
+
+Zastosowano wspólny protokół opisany w części \emph{Zbiór danych}. Dodatkowo:
+\begin{itemize}
+  \item Każdy \texttt{SVC} uczono od początku metodą \texttt{fit} na części uczącej danego podziału.
+        Modeli nie przechowywano, zapisywano tylko wyniki.
+  \item Dla każdego modelu zapisywano liczbę wektorów wspierających $n_{SV}$ (\texttt{len(model.support\_)}).
+        Najpierw uśredniano ją z 5 foldów, a następnie liczono statystyki z 10 powtórzeń. Część ucząca w
+        każdym foldzie liczy około 920 rekordów, więc $n_{SV} \approx 920$ oznacza, że wektorami
+        wspierającymi są wszystkie punkty uczące.
+  \item Stałe parametry: \texttt{cache\_size=200}; pozostałe domyślne (\texttt{tol=1e-3},
+        \texttt{shrinking=True}, \texttt{class\_weight=None}).
+\end{itemize}
+
+Wartości wszystkich parametrów ustalono przed oceną wariantów:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lp{2.6cm}p{5.6cm}p{4.4cm}}
+\toprule
+\# & Badanie & Zmieniane & Stałe \\
+\midrule
+0 & Wpływ skalowania & dane surowe / standaryzowane & rbf, $C=1$, $\gamma=0.05$ \\
+1 & Funkcje jądra & linear, poly $d=2$, poly $d=3$, rbf & $C=1$; poly: $\gamma=0.05$, coef0$=1$; rbf: $\gamma=0.05$ \\
+2 & Wpływ $C$ & $C \in \{0.1, 1, 10, 100, 10^3, 10^4, 10^5\}$ & rbf, $\gamma=0.05$ \\
+3 & Wpływ $\sigma$ ($\gamma$) & $\gamma \in \{0.01, 0.05, 0.2, 1, 2.5,$ $5, 10, 50, 100\}$ & rbf, $C=1$ \\
+4 & Siatka $(C, \gamma)$ (opcjonalnie) & wszystkie kombinacje $C$ z eksp.\ 2 i $\gamma$ z eksp.\ 3 ($7 \times 9 = 63$) & rbf \\
+\bottomrule
+\end{tabular}
+\caption{Plan eksperymentów SVM.}
+\end{table}
+
+Wartość $\gamma = 0.05$ odpowiada w przybliżeniu domyślnemu \texttt{gamma='scale'} po standaryzacji
+($1/(19 \cdot 1) \approx 0.053$). W eksperymencie 3 wartości $\gamma$ odpowiadają
+$\sigma \in \{7.07, 3.16, 1.58, 0.71, 0.45, 0.32, 0.22, 0.10, 0.07\}$. Jądro liniowe dodano jako punkt
+odniesienia. Siatkę $(C, \gamma)$ liczono na tych samych 50 podziałach, równolegle na wszystkich
+rdzeniach procesora (\texttt{joblib}); wyniki są identyczne jak przy obliczeniach sekwencyjnych.
+
+\paragraph{Kryterium wyboru modelu.} Za najlepszą uznaje się konfigurację o \textbf{najwyższej średniej
+Accuracy\textsubscript{CV}}. Gdy różnica średnich jest mniejsza niż odchylenie standardowe, preferuje
+się model o mniejszym odchyleniu lub prostszy (mniej wektorów wspierających).
+
+%======================================================================
+\section{Wyniki}
+
+\subsection{Eksperyment 0: wpływ skalowania cech}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Dane & Acc\textsubscript{CV} & Macro F1 & Acc (uczący) & $n_{SV}$ \\
+\midrule
+surowe & 0.577 $\pm$ 0.006 & 0.524 & 0.994 & 919.6 \\
+standaryzowane & \textbf{0.698 $\pm$ 0.005} & 0.697 & 0.737 & 707.7 \\
+\bottomrule
+\end{tabular}
+\caption{Wpływ skalowania; rbf, $C=1$, $\gamma=0.05$.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{svm/wyniki/skalowanie_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla danych surowych i standaryzowanych, 10 wartości na wariant.}
+\end{figure}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Bez standaryzacji dokładność spada o 12 punktów procentowych, prawie do poziomu klasy
+        większościowej (0.531).
+  \item Przy surowych danych odległości $\|\mathbf{x}-\mathbf{x}'\|^2$ są ogromne (zdominowane przez
+        \texttt{exudate1}--\texttt{exudate3}), więc $K \approx 0$ dla prawie wszystkich par punktów.
+        Wszystkie punkty uczące stają się wektorami wspierającymi, a model zapamiętuje dane
+        (dokładność na części uczącej 0.99) i nie uogólnia.
+  \item Jądro wielomianowe ($d=3$) na surowych danych nie zdążyło nauczyć ani jednego modelu w ciągu
+        5 minut, bo wartości jądra $(0.05\langle \mathbf{x}, \mathbf{x}'\rangle + 1)^3$ sięgają rzędu
+        $10^{11}$. Po standaryzacji ten sam model uczy się w około 0.03 s. Dlatego tego wariantu nie
+        uwzględniono w eksperymencie.
+  \item Standaryzacja jest więc dla SVM konieczna. We wszystkich dalszych eksperymentach dane są
+        standaryzowane.
+\end{itemize}
+
+\subsection{Eksperyment 1: funkcje jądra}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{svm/wyniki/jadra_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej;
+$C=1$, $\gamma=0.05$, coef0$=1$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{svm/wyniki/jadra_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla funkcji jądra, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Jądro & Acc\textsubscript{CV} & Balanced acc & Macro F1 & Acc (uczący) & $n_{SV}$ \\
+\midrule
+linear & \textbf{0.723 $\pm$ 0.005} & 0.730 & 0.722 & 0.737 & 613.3 \\
+poly $d=2$ & 0.721 $\pm$ 0.006 & 0.727 & 0.720 & 0.751 & 659.0 \\
+poly $d=3$ & 0.723 $\pm$ 0.004 & 0.730 & 0.721 & 0.769 & 629.5 \\
+rbf & 0.698 $\pm$ 0.005 & 0.703 & 0.697 & 0.737 & 707.7 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 1.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Jądra liniowe i wielomianowe dają praktycznie ten sam wynik (różnice $< 1$ odch.\ std.).
+        Zależność w danych jest w przybliżeniu liniowa, co potwierdza też laboratorium 1 (sieć MLP z
+        aktywacją liniową działała prawie tak samo jak sieci nieliniowe).
+  \item Wyższy stopień wielomianu zwiększa dokładność na części uczącej (0.737 $\to$ 0.769), ale nie
+        poprawia walidacyjnej, czyli zwiększa lukę generalizacji.
+  \item Jądro gaussowskie przy $C=1$ wypada najsłabiej i ma najwięcej wektorów wspierających.
+        Eksperyment 2 pokazuje, że wynika to z doboru $C$, a nie z samego jądra: przy $C=10$ rbf
+        osiąga najlepszy wynik w całym badaniu SVM.
+  \item Najmniej wektorów wspierających ma jądro liniowe, czyli najprostszy model.
+\end{itemize}
+
+\subsection{Eksperyment 2: wpływ parametru $C$}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{svm/wyniki/wplyw_C_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej
+względem $C$; rbf, $\gamma=0.05$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{svm/wyniki/wplyw_C_n_sv.png}
+\caption{Liczba wektorów wspierających względem $C$ (średnia i odch.\ std.\ z 10 powtórzeń).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{svm/wyniki/wplyw_C_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla kolejnych wartości $C$, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rccccr}
+\toprule
+$C$ & Acc\textsubscript{CV} & Macro F1 & Acc (uczący) & $n_{SV}$ & Czas [s] \\
+\midrule
+0.1 & 0.638 $\pm$ 0.003 & 0.637 & 0.651 & 816.7 & 0.04 \\
+1 & 0.698 $\pm$ 0.005 & 0.697 & 0.737 & 707.7 & 0.04 \\
+10 & \textbf{0.732 $\pm$ 0.004} & 0.731 & 0.809 & 606.2 & 0.04 \\
+100 & 0.723 $\pm$ 0.008 & 0.723 & 0.877 & 524.0 & 0.08 \\
+1000 & 0.702 $\pm$ 0.011 & 0.701 & 0.929 & 468.7 & 0.30 \\
+10000 & 0.681 $\pm$ 0.012 & 0.680 & 0.975 & 433.8 & 1.39 \\
+100000 & 0.659 $\pm$ 0.013 & 0.658 & 0.999 & 403.3 & 3.79 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 2 (czas to średni czas uczenia jednego modelu).}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Zależność Accuracy\textsubscript{CV} od $C$ ma wyraźne maksimum dla $C = 10$ (0.732).
+  \item Dla małego $C$ (0.1) model jest \textbf{niedouczony}: dokładność na części uczącej i walidacyjnej
+        jest podobnie niska. Szeroki margines dopuszcza wiele błędów.
+  \item Dla dużego $C$ model jest \textbf{przetrenowany}: dokładność na części uczącej dochodzi do 0.999,
+        a walidacyjna spada do 0.659. Rośnie też odchylenie standardowe, więc wynik staje się mniej
+        stabilny.
+  \item Liczba wektorów wspierających maleje monotonicznie ze wzrostem $C$ (817 $\to$ 403): wąski margines
+        zawiera mniej punktów. Mniejsza liczba SV nie oznacza tu lepszej generalizacji.
+  \item Czas uczenia rośnie z $C$ prawie 100-krotnie, bo optymalizator potrzebuje więcej iteracji, żeby
+        dopasować się do trudnych punktów.
+\end{itemize}
+
+\subsection{Eksperyment 3: wpływ szerokości jądra $\sigma$}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{svm/wyniki/wplyw_sigma_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej
+względem $\sigma$ ($\gamma = 1/(2\sigma^2)$); rbf, $C=1$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{svm/wyniki/wplyw_sigma_n_sv.png}
+\caption{Liczba wektorów wspierających względem $\sigma$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{svm/wyniki/wplyw_sigma_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla kolejnych wartości $\sigma$, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrcccr}
+\toprule
+$\gamma$ & $\sigma$ & Acc\textsubscript{CV} & Macro F1 & Acc (uczący) & $n_{SV}$ \\
+\midrule
+0.01 & 7.071 & 0.674 $\pm$ 0.004 & 0.673 & 0.691 & 756.5 \\
+0.05 & 3.162 & \textbf{0.698 $\pm$ 0.005} & 0.697 & 0.737 & 707.7 \\
+0.2 & 1.581 & 0.681 $\pm$ 0.006 & 0.680 & 0.788 & 746.7 \\
+1 & 0.707 & 0.626 $\pm$ 0.007 & 0.616 & 0.914 & 871.0 \\
+2.5 & 0.447 & 0.596 $\pm$ 0.007 & 0.565 & 0.987 & 914.2 \\
+5 & 0.316 & 0.572 $\pm$ 0.008 & 0.499 & 1.000 & 918.2 \\
+10 & 0.224 & 0.547 $\pm$ 0.004 & 0.405 & 1.000 & 920.4 \\
+50 & 0.100 & 0.532 $\pm$ 0.001 & 0.350 & 1.000 & 920.7 \\
+100 & 0.071 & 0.531 $\pm$ 0.000 & 0.347 & 1.000 & 920.7 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 3.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Najlepszy wynik daje $\sigma = 3.16$ ($\gamma = 0.05$). Wartości o rząd większe i mniejsze
+        dają gorsze wyniki.
+  \item Dla małego $\sigma$ ($\le 0.32$) model jest skrajnie \textbf{przetrenowany}: na części uczącej
+        osiąga 100\%, wektorami wspierającymi są prawie wszystkie punkty (920 z około 920), a na części
+        walidacyjnej przewiduje prawie zawsze klasę większościową (Acc $\to$ 0.531, macro F1 $\to$ 0.35).
+        Przy wąskim jądrze nowy punkt jest „daleko” od wszystkich punktów uczących, więc decyzję
+        wyznacza praktycznie tylko próg $b$.
+  \item Dla dużego $\sigma$ (7.07) granica decyzyjna jest zbyt gładka i wynik znów spada
+        (lekkie niedouczenie: dokładność na części uczącej tylko 0.69).
+  \item Liczba wektorów wspierających ma minimum w okolicy najlepszego $\sigma$, a dla małych $\sigma$
+        rośnie do liczby wszystkich punktów uczących.
+  \item Odchylenie standardowe dla bardzo małych $\sigma$ spada prawie do zera, ale tylko dlatego, że
+        model daje za każdym razem tę samą, trywialną odpowiedź.
+\end{itemize}
+
+\subsection{Eksperyment 4 (opcjonalny): siatka $(C, \gamma)$}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{svm/wyniki/siatka_mapa_acc.png}
+\caption{Mapa cieplna średniej Accuracy\textsubscript{CV} dla wszystkich kombinacji $C$ i $\sigma$
+($\gamma$ w nawiasach); rbf.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{svm/wyniki/siatka_acc_od_sigma.png}
+\caption{Accuracy\textsubscript{CV} $= f(\sigma)$ dla kolejnych wartości $C$ (średnia $\pm$ odch.\ std.\
+z 10 powtórzeń).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{svm/wyniki/siatka_mapa_n_sv.png}
+\caption{Mapa cieplna średniej liczby wektorów wspierających.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{svm/wyniki/siatka_mapa_acc_train.png}
+\caption{Mapa cieplna dokładności na części uczącej.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrccr}
+\toprule
+$C$ & $\gamma$ & $\sigma$ & Acc\textsubscript{CV} & Acc (uczący) & $n_{SV}$ \\
+\midrule
+100 & 0.01 & 7.07 & \textbf{0.749 $\pm$ 0.005} & 0.799 & 553.2 \\
+1000 & 0.01 & 7.07 & 0.746 $\pm$ 0.005 & 0.842 & 488.4 \\
+10 & 0.05 & 3.16 & 0.732 $\pm$ 0.004 & 0.809 & 606.2 \\
+10000 & 0.01 & 7.07 & 0.731 $\pm$ 0.009 & 0.883 & 451.4 \\
+10 & 0.01 & 7.07 & 0.726 $\pm$ 0.005 & 0.753 & 645.1 \\
+100 & 0.05 & 3.16 & 0.723 $\pm$ 0.008 & 0.877 & 524.0 \\
+\bottomrule
+\end{tabular}
+\caption{Sześć najlepszych kombinacji z siatki $(C, \gamma)$.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Najlepsza kombinacja to $C = 100$, $\gamma = 0.01$ ($\sigma = 7.07$):
+        Accuracy\textsubscript{CV} $= 0.749 \pm 0.005$. Jest o około 3 odchylenia standardowe lepsza od
+        najlepszego wyniku z badań „jeden parametr naraz” ($C=10$, $\gamma=0.05$: 0.732).
+  \item Parametry $C$ i $\gamma$ silnie \textbf{oddziałują ze sobą}. Optymalne $C$ zależy od szerokości
+        jądra: dla szerokiego jądra ($\sigma = 7.07$) najlepsze jest $C \approx 100$--$1000$, a dla
+        $\sigma = 3.16$ wystarcza $C = 10$. Szerokie jądro daje gładką granicę, więc potrzeba większego $C$,
+        żeby model dopasował się do danych.
+  \item Pas dobrych wyników biegnie po przekątnej mapy: wraz ze wzrostem $\sigma$ rośnie optymalne $C$.
+        Dlatego badanie $\gamma$ przy ustalonym $C = 1$ (eksperyment 3) wskazało inne optimum niż siatka.
+  \item Dla $\sigma \le 0.71$ ($\gamma \ge 1$) wynik w ogóle nie zależy od $C$ (poza $C=0.1$): model i tak
+        zapamiętuje dane uczące (mapa dokładności na części uczącej) i nie uogólnia.
+  \item Najlepsza kombinacja leży na brzegu siatki (najmniejsze badane $\gamma$). Możliwe więc, że jeszcze
+        mniejsze $\gamma$ (szersze jądro) z odpowiednio dobranym $C$ dałoby podobny lub lepszy wynik.
+\end{itemize}
+
+%======================================================================
+\section{Podsumowanie i wybór modelu}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llccr}
+\toprule
+Eksperyment & Konfiguracja & Acc\textsubscript{CV} & Acc (uczący) & $n_{SV}$ \\
+\midrule
+0. Skalowanie & rbf, $C=1$, $\gamma=0.05$, dane surowe & 0.577 $\pm$ 0.006 & 0.994 & 919.6 \\
+ & rbf, $C=1$, $\gamma=0.05$, standaryzacja & 0.698 $\pm$ 0.005 & 0.737 & 707.7 \\
+\midrule
+1. Jądra & linear, $C=1$ & 0.723 $\pm$ 0.005 & 0.737 & 613.3 \\
+ & poly $d=2$, $C=1$ & 0.721 $\pm$ 0.006 & 0.751 & 659.0 \\
+ & poly $d=3$, $C=1$ & 0.723 $\pm$ 0.004 & 0.769 & 629.5 \\
+ & rbf, $C=1$, $\gamma=0.05$ & 0.698 $\pm$ 0.005 & 0.737 & 707.7 \\
+\midrule
+2. Wpływ $C$ & rbf, $\gamma=0.05$, $C=0.1$ & 0.638 $\pm$ 0.003 & 0.651 & 816.7 \\
+ & rbf, $\gamma=0.05$, $C=10$ & 0.732 $\pm$ 0.004 & 0.809 & 606.2 \\
+ & rbf, $\gamma=0.05$, $C=10^5$ & 0.659 $\pm$ 0.013 & 0.999 & 403.3 \\
+\midrule
+3. Wpływ $\sigma$ & rbf, $C=1$, $\sigma=3.16$ ($\gamma=0.05$) & 0.698 $\pm$ 0.005 & 0.737 & 707.7 \\
+ & rbf, $C=1$, $\sigma=0.07$ ($\gamma=100$) & 0.531 $\pm$ 0.000 & 1.000 & 920.7 \\
+\midrule
+4. Siatka $(C, \gamma)$ & rbf, $C=100$, $\gamma=0.01$ ($\sigma=7.07$) & \textbf{0.749 $\pm$ 0.005} & 0.799 & 553.2 \\
+\bottomrule
+\end{tabular}
+\caption{Zbiorcze zestawienie wybranych wyników SVM (pełne wyniki w tabelach powyżej).}
+\end{table}
+
+Zgodnie z przyjętym kryterium najlepszą konfiguracją jest \textbf{SVM z jądrem gaussowskim, $C = 100$,
+$\gamma = 0.01$ ($\sigma = 7.07$)}, wskazana przez siatkę $(C, \gamma)$: Accuracy\textsubscript{CV}
+$= 0.749 \pm 0.005$. Kolejna kombinacja ($C = 1000$, $\gamma = 0.01$: 0.746) różni się o mniej niż jedno
+odchylenie standardowe, ale ma większą lukę generalizacji (0.84 na części uczącej), więc wybrano
+$C = 100$. Przewaga nad jądrem liniowym przy $C=1$ (0.723) wynosi około 5 odchyleń standardowych.
+
+Główne obserwacje:
+\begin{enumerate}
+  \item \textbf{Standaryzacja jest konieczna}: bez niej rbf traci 12 punktów procentowych, a jądro
+        wielomianowe w ogóle nie daje się nauczyć w rozsądnym czasie.
+  \item Parametry $C$ i $\sigma$ sterują kompromisem między niedouczeniem a przetrenowaniem. Duże $C$
+        i małe $\sigma$ prowadzą do przetrenowania (dokładność na części uczącej $\to 1$), małe $C$ i duże
+        $\sigma$ do niedouczenia.
+  \item Liczba wektorów wspierających opisuje złożoność modelu, ale zależy od parametrów w różny sposób:
+        maleje ze wzrostem $C$, a rośnie do liczby wszystkich punktów, gdy $\sigma$ maleje.
+  \item $C$ i $\gamma$ trzeba dobierać \textbf{łącznie}: badanie „jeden parametr naraz” wskazało
+        $C=10$, $\gamma=0.05$ (0.732), a siatka znalazła wyraźnie lepszą kombinację $C=100$,
+        $\gamma=0.01$ (0.749).
+  \item Najlepszy model ma szerokie jądro ($\sigma = 7.07$), czyli gładką, prawie liniową granicę
+        decyzyjną. Jest to zgodne z obserwacją, że dane mają w przybliżeniu liniową strukturę.
+\end{enumerate}
+
+%######################################################################
+\part{Laboratorium 3: drzewo decyzyjne CART}
+
+%======================================================================
+\section{Cel ćwiczenia}
+
+Celem ćwiczenia jest zbadanie zdolności uogólniania drzewa klasyfikacyjnego CART
+(\texttt{DecisionTreeClassifier}) oraz wpływu kryterium podziału i parametrów ograniczających rozrost
+drzewa na wyniki klasyfikacji. Wybrane drzewo nauczono na całym zbiorze danych i przedstawiono jego
+rysunek oraz reguły. Opis danych i protokół oceny podano w części \emph{Zbiór danych}.
+
+\section{Przygotowanie danych}
+
+\begin{itemize}
+  \item \textbf{Standaryzacja nie jest stosowana.} Drzewo dzieli dane według progów na pojedynczych
+        cechach (\textit{cecha} $\le$ \textit{próg}). Monotoniczne przekształcenie cechy, np.\ standaryzacja,
+        zmienia wartości progów, ale nie zmienia podziału rekordów, więc nie wpływa na wynik.
+  \item \textbf{Cechy nominalne:} z opisu zbioru wynika, że nie ma w nim cech nominalnych zakodowanych
+        liczbami (3 cechy binarne 0/1 i 16 ilościowych), więc kodowanie one-hot nie jest potrzebne.
+  \item Drzewo uczy się na pełnych nazwach cech, dzięki czemu reguły są czytelne. W rysunku i regułach
+        kolumnę \texttt{exudate3.1} opisano jej prawdziwą nazwą \texttt{exudate4}.
+\end{itemize}
+
+%======================================================================
+\section{Podstawy teoretyczne modelu CART}
+
+\subsection{Budowa drzewa}
+
+CART (\textit{Classification and Regression Trees}) buduje drzewo binarne. W każdym węźle wybiera się
+cechę $j$ i próg $t$, które dzielą rekordy na dwie części: $x_j \le t$ (lewa gałąź) i $x_j > t$ (prawa
+gałąź). Podział wybiera się zachłannie, tak aby maksymalnie zmniejszyć nieczystość węzła:
+\begin{equation}
+\Delta I = I(\text{węzeł}) - \frac{N_L}{N} I(\text{lewy}) - \frac{N_R}{N} I(\text{prawy}),
+\end{equation}
+gdzie $N$, $N_L$, $N_R$ to liczności rekordów. Liść przewiduje klasę większościową swoich rekordów.
+
+\subsection{Kryteria podziału}
+
+Dla udziałów klas $p_k$ w węźle:
+\begin{equation}
+\text{indeks Giniego: } G = 1 - \sum_k p_k^2, \qquad
+\text{entropia: } H = -\sum_k p_k \log_2 p_k .
+\end{equation}
+Obie miary są równe zeru dla węzła czystego (jedna klasa) i największe przy równych udziałach klas.
+Mają bardzo podobny kształt, dlatego zwykle wybierają podobne podziały. Entropia mocniej karze węzły
+mieszane, a indeks Giniego jest nieco tańszy obliczeniowo (brak logarytmu).
+
+\subsection{Ograniczenia rozrostu drzewa}
+
+Bez ograniczeń drzewo rośnie, aż wszystkie liście będą czyste, więc dokładność na danych uczących
+wynosi 1, a drzewo dopasowuje się do szumu. Rozrost ograniczają parametry (\textit{pre-pruning}):
+
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabular}{lll}
+\toprule
+Znaczenie & MATLAB: \texttt{fitctree} & Python: \texttt{DecisionTreeClassifier} \\
+\midrule
+miara podziału & \texttt{SplitCriterion}: 'gdi', 'deviance' & \texttt{criterion}: 'gini', 'entropy' \\
+maks.\ głębokość drzewa & -- & \texttt{max\_depth} \\
+min.\ liczność liścia & \texttt{MinLeafSize} & \texttt{min\_samples\_leaf} \\
+min.\ liczność węzła dzielonego & \texttt{MinParentSize} & \texttt{min\_samples\_split} \\
+\bottomrule
+\end{tabular}
+\caption{Parametry drzewa w MATLAB-ie i Pythonie.}
+\end{table}
+
+\begin{itemize}
+  \item \texttt{max\_depth}: maksymalna liczba podziałów na ścieżce od korzenia do liścia;
+  \item \texttt{min\_samples\_leaf}: podział jest dopuszczalny tylko wtedy, gdy każdy z dwóch liści
+        otrzyma co najmniej tyle rekordów;
+  \item \texttt{min\_samples\_split}: węzeł może zostać podzielony tylko wtedy, gdy ma co najmniej tyle
+        rekordów.
+\end{itemize}
+
+\textbf{Interakcja} \texttt{min\_samples\_leaf} i \texttt{min\_samples\_split}: węzeł z $N < 2 \cdot$
+\texttt{min\_samples\_leaf} i tak nie może zostać podzielony, więc wartość \texttt{min\_samples\_split}
+$\le 2 \cdot$ \texttt{min\_samples\_leaf} niczego dodatkowo nie ogranicza. Oba parametry ograniczają te
+same podziały, dlatego badając jeden z nich, drugi ustawiono na wartość minimalną (\texttt{leaf}$=1$,
+\texttt{split}$=2$).
+
+%======================================================================
+\section{Protokół oceny}
+
+Zastosowano wspólny protokół opisany w części \emph{Zbiór danych}, bez standaryzacji. Dodatkowo:
+\begin{itemize}
+  \item Drzewo ma stałe ziarno \texttt{random\_state=42} we wszystkich konfiguracjach i foldach
+        (losowość dotyczy tylko kolejności rozpatrywania cech przy remisach).
+  \item Dla każdego drzewa zapisywano liczbę liści i głębokość, czyli miary złożoności modelu.
+\end{itemize}
+
+Wartości wszystkich parametrów ustalono przed oceną wariantów:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lp{3.2cm}p{4.8cm}p{4.6cm}}
+\toprule
+\# & Badanie & Zmieniane & Stałe \\
+\midrule
+1 & Kryterium podziału & gini, entropy & \texttt{max\_depth}=5, \texttt{leaf}=1, \texttt{split}=2 \\
+2 & Maks.\ głębokość & \texttt{max\_depth} $\in \{2, 3, 4, 5, 6, 8, 10,$ brak$\}$ & gini, \texttt{leaf}=1, \texttt{split}=2 \\
+3 & Min.\ liczność liścia & \texttt{min\_samples\_leaf} $\in \{1, 2, 5, 10, 20, 50\}$ & gini, \texttt{max\_depth}=brak, \texttt{split}=2 \\
+4 & Min.\ liczność węzła do podziału & \texttt{min\_samples\_split} $\in \{2, 5, 10, 20, 50, 100\}$ & gini, \texttt{max\_depth}=brak, \texttt{leaf}=1 \\
+5 & Wybór drzewa & połączenie najlepszych wartości z eksp.\ 1--4 i warianty z jednym ograniczeniem & najlepsze kryterium \\
+6 & Siatka & \texttt{criterion} $\in \{$gini, entropy$\}$ $\times$ \texttt{max\_depth} $\in \{2, \dots, 8\}$ $\times$ \texttt{min\_samples\_leaf} $\in \{2, 3, 4, 5, 10, 20, 50\}$ & \texttt{split}=2 \\
+\bottomrule
+\end{tabular}
+\caption{Plan eksperymentów CART.}
+\end{table}
+
+Eksperyment 1 wykonano przy \texttt{max\_depth}=5, bo przy nieograniczonym drzewie oba kryteria
+budują drzewa aż do czystych liści i różnica między nimi się zaciera. Eksperymenty 3 i 4 wykonano bez
+ograniczenia głębokości, żeby badany parametr był jedynym ograniczeniem rozrostu.
+
+\paragraph{Kryterium wyboru modelu.} Najwyższa średnia Accuracy\textsubscript{CV}; gdy różnica średnich
+jest mniejsza niż odchylenie standardowe najlepszego wariantu, wybiera się drzewo z mniejszą liczbą liści.
+Wybrane drzewo uczy się ponownie na \textbf{wszystkich} danych (nie wybiera się drzewa z najlepszego foldu).
+
+%======================================================================
+\section{Wyniki}
+
+\subsection{Eksperyment 1: kryterium podziału}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Kryterium & Acc\textsubscript{CV} & Macro F1 & Acc (uczący) & Liczba liści & Głębokość \\
+\midrule
+gini & \textbf{0.632 $\pm$ 0.005} & 0.628 & 0.725 & 24.5 & 5 \\
+entropy & 0.629 $\pm$ 0.005 & 0.625 & 0.713 & 20.6 & 5 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 1; \texttt{max\_depth}=5.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{cart/wyniki/kryterium_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla indeksu Giniego i entropii, 10 wartości na wariant.}
+\end{figure}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Oba kryteria dają praktycznie ten sam wynik: różnica 0.002 jest mniejsza niż połowa odchylenia
+        standardowego. Wynika to z podobnego kształtu obu miar nieczystości.
+  \item Entropia buduje nieco mniejsze drzewa (20.6 vs 24.5 liści przy tej samej głębokości) i ma nieco
+        mniejszą lukę generalizacji. Do dalszych badań przyjęto indeks Giniego (wyższa średnia).
+\end{itemize}
+
+\subsection{Eksperyment 2: maksymalna głębokość drzewa}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{cart/wyniki/glebokosc_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej
+względem \texttt{max\_depth}; gini.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{cart/wyniki/glebokosc_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla kolejnych wartości \texttt{max\_depth}, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\texttt{max\_depth} & Acc\textsubscript{CV} & Acc (uczący) & Liczba liści & Głębokość \\
+\midrule
+2 & 0.632 $\pm$ 0.006 & 0.650 & 4.0 & 2.0 \\
+3 & 0.626 $\pm$ 0.008 & 0.670 & 7.8 & 3.0 \\
+4 & 0.635 $\pm$ 0.011 & 0.700 & 14.6 & 4.0 \\
+5 & 0.632 $\pm$ 0.005 & 0.725 & 24.5 & 5.0 \\
+6 & \textbf{0.637 $\pm$ 0.010} & 0.758 & 38.1 & 6.0 \\
+8 & 0.634 $\pm$ 0.011 & 0.820 & 69.7 & 8.0 \\
+10 & 0.628 $\pm$ 0.013 & 0.876 & 99.8 & 10.0 \\
+brak & 0.626 $\pm$ 0.010 & 1.000 & 177.6 & 20.2 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 2.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Dokładność walidacyjna prawie nie zależy od głębokości: wszystkie wartości mieszczą się w
+        przedziale 0.626--0.637, czyli w granicach około jednego odchylenia standardowego. Już drzewo o
+        głębokości 2 (4 liście) osiąga 0.632.
+  \item Dokładność na części uczącej rośnie z głębokością aż do 1.0 dla drzewa bez ograniczeń
+        (178 liści, głębokość około 20). Luka generalizacji rośnie z 0.02 do 0.37, czyli głębsze drzewa
+        uczą się szumu, nie poprawiając generalizacji.
+  \item Odchylenie standardowe rośnie z głębokością: głębokie drzewa są mniej stabilne, bo niewielka
+        zmiana danych uczących zmienia strukturę dolnych podziałów.
+\end{itemize}
+
+\subsection{Eksperyment 3: minimalna liczność liścia}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{cart/wyniki/min_lisc_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej
+względem \texttt{min\_samples\_leaf}; gini, bez ograniczenia głębokości.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{cart/wyniki/min_lisc_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla kolejnych wartości \texttt{min\_samples\_leaf}, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\texttt{min\_samples\_leaf} & Acc\textsubscript{CV} & Acc (uczący) & Liczba liści & Głębokość \\
+\midrule
+1 & 0.626 $\pm$ 0.010 & 1.000 & 177.6 & 20.2 \\
+2 & 0.627 $\pm$ 0.015 & 0.956 & 157.3 & 19.3 \\
+5 & 0.624 $\pm$ 0.010 & 0.880 & 105.8 & 16.7 \\
+10 & 0.625 $\pm$ 0.006 & 0.816 & 64.2 & 13.9 \\
+20 & 0.634 $\pm$ 0.011 & 0.758 & 35.0 & 11.1 \\
+50 & \textbf{0.641 $\pm$ 0.007} & 0.705 & 14.2 & 7.6 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 3.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Większa minimalna liczność liścia daje mniejsze, prostsze drzewa (178 $\to$ 14 liści) i
+        wyraźnie zmniejsza lukę generalizacji (0.37 $\to$ 0.06).
+  \item Dokładność walidacyjna rośnie dla największych wartości: \texttt{min\_samples\_leaf}=50 daje
+        najlepszy wynik spośród eksperymentów 1--4 (0.641). Liście z co najmniej 50 rekordami dają
+        stabilniejsze oszacowanie klasy niż liście z kilkoma rekordami.
+  \item Najlepsza wartość leży na brzegu badanego zakresu, więc możliwe, że jeszcze większe wartości
+        dałyby podobny wynik.
+\end{itemize}
+
+\subsection{Eksperyment 4: minimalna liczność węzła do podziału}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{cart/wyniki/min_podzial_acc.png}
+\caption{Średnia i odchylenie standardowe Accuracy\textsubscript{CV} oraz dokładność na części uczącej
+względem \texttt{min\_samples\_split}; gini, bez ograniczenia głębokości.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{cart/wyniki/min_podzial_boxplot_acc.png}
+\caption{Accuracy\textsubscript{CV} dla kolejnych wartości \texttt{min\_samples\_split}, 10 wartości na wariant.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\texttt{min\_samples\_split} & Acc\textsubscript{CV} & Acc (uczący) & Liczba liści & Głębokość \\
+\midrule
+2 & 0.626 $\pm$ 0.010 & 1.000 & 177.6 & 20.2 \\
+5 & 0.621 $\pm$ 0.014 & 0.972 & 152.3 & 19.3 \\
+10 & 0.626 $\pm$ 0.009 & 0.924 & 121.9 & 18.9 \\
+20 & 0.620 $\pm$ 0.008 & 0.859 & 82.9 & 17.3 \\
+50 & 0.621 $\pm$ 0.010 & 0.780 & 40.8 & 14.0 \\
+100 & \textbf{0.633 $\pm$ 0.008} & 0.733 & 20.5 & 11.0 \\
+\bottomrule
+\end{tabular}
+\caption{Wyniki eksperymentu 4.}
+\end{table}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item \texttt{min\_samples\_split} również upraszcza drzewo (178 $\to$ 20 liści) i zmniejsza lukę
+        generalizacji, ale słabiej niż \texttt{min\_samples\_leaf}: przy porównywalnej liczbie liści
+        (20.5 vs 14.2--35.0) dokładność walidacyjna jest niższa.
+  \item Ograniczenie liczności węzła dzielonego nie chroni przed liśćmi z bardzo małą liczbą rekordów
+        (np.\ węzeł ze 100 rekordami można podzielić na 99 i 1), dlatego mniej skutecznie eliminuje
+        podziały dopasowane do szumu.
+  \item Różnice między wartościami 2--50 mieszczą się w granicach odchylenia standardowego; dopiero
+        \texttt{min\_samples\_split}=100 daje nieznaczną poprawę.
+\end{itemize}
+
+\subsection{Eksperyment 5: wybór drzewa}
+
+Najlepsze wartości z eksperymentów 1--4 to: gini, \texttt{max\_depth}=6, \texttt{min\_samples\_leaf}=50,
+\texttt{min\_samples\_split}=100. Parametry badano pojedynczo, dlatego ich połączenie oceniono tą samą
+walidacją krzyżową i porównano z wariantami, w których działa tylko jedno ograniczenie.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+Wariant (gini) & Acc\textsubscript{CV} & Acc (uczący) & Liście & Głębokość \\
+\midrule
+połączone (6 / 50 / 100) & 0.640 $\pm$ 0.007 & 0.697 & 11.9 & 6.0 \\
+tylko \texttt{max\_depth}=6 & 0.637 $\pm$ 0.010 & 0.758 & 38.1 & 6.0 \\
+tylko \texttt{min\_samples\_leaf}=50 & \textbf{0.641 $\pm$ 0.007} & 0.705 & 14.2 & 7.6 \\
+tylko \texttt{min\_samples\_split}=100 & 0.633 $\pm$ 0.008 & 0.733 & 20.5 & 11.0 \\
+\bottomrule
+\end{tabular}
+\caption{Ocena połączenia najlepszych wartości parametrów; „połączone (6 / 50 / 100)” oznacza
+\texttt{max\_depth}=6, \texttt{min\_samples\_leaf}=50, \texttt{min\_samples\_split}=100.}
+\end{table}
+
+Połączenie parametrów i sam \texttt{min\_samples\_leaf}=50 dają ten sam wynik (różnica 0.0005, czyli
+mniej niż 0.1 odchylenia standardowego). Zgodnie z kryterium wybrano wariant z mniejszą liczbą liści,
+czyli drzewo połączone: gini, \texttt{max\_depth}=6, \texttt{min\_samples\_leaf}=50,
+\texttt{min\_samples\_split}=100, Accuracy\textsubscript{CV} $= 0.640 \pm 0.007$. Wartość
+\texttt{min\_samples\_split}=100 $= 2 \cdot 50$ nie dodaje żadnego ograniczenia ponad
+\texttt{min\_samples\_leaf}=50, a o kształcie drzewa decydują głębokość i liczność liścia. Ostateczny
+wybór, uwzględniający oba kryteria łącznie z głębokością i licznością liścia, przeprowadzono w
+eksperymencie 6.
+
+\subsection{Eksperyment 6: siatka kryterium $\times$ głębokość $\times$ liczność liścia}
+
+Eksperymenty 1--4 badały parametry pojedynczo, a kryterium porównano tylko przy \texttt{max\_depth}=5.
+Dlatego dodatkowo zbadano wszystkie kombinacje: \texttt{criterion} $\in \{$gini, entropy$\}$,
+\texttt{max\_depth} $\in \{2, \dots, 8\}$, \texttt{min\_samples\_leaf} $\in \{2, 3, 4, 5, 10, 20, 50\}$
+(\texttt{min\_samples\_split}=2), czyli $2 \times 7 \times 7 = 98$ konfiguracji na tych samych 50
+podziałach. Na wykresie dla każdego kryterium pokazano Accuracy\textsubscript{CV} w funkcji głębokości,
+z osobną krzywą dla każdej minimalnej liczności liścia; najlepszy punkt zakreślono.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{cart/wyniki/siatka_acc_od_glebokosci.png}
+\caption{Średnia Accuracy\textsubscript{CV} ($\pm$ odch.\ std.\ z 10 powtórzeń) w funkcji
+\texttt{max\_depth} dla kolejnych wartości \texttt{min\_samples\_leaf}; po lewej indeks Giniego, po
+prawej entropia. Czerwony okrąg: najlepsza konfiguracja danego kryterium.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lrrcccr}
+\toprule
+\# & Kryterium & \texttt{max\_depth} & \texttt{min\_samples\_leaf} & Acc\textsubscript{CV} & Acc (uczący) & Liście \\
+\midrule
+1 & entropy & 6 & 50 & \textbf{0.642 $\pm$ 0.008} & 0.695 & 11.7 \\
+2 & gini & 6 & 50 & 0.640 $\pm$ 0.007 & 0.697 & 11.9 \\
+3 & entropy & 8 & 50 & 0.640 $\pm$ 0.009 & 0.705 & 14.0 \\
+4 & gini & 8 & 50 & 0.640 $\pm$ 0.007 & 0.704 & 14.0 \\
+5 & gini & 6 & 20 & 0.640 $\pm$ 0.011 & 0.718 & 20.8 \\
+6 & entropy & 7 & 50 & 0.639 $\pm$ 0.007 & 0.701 & 13.1 \\
+7 & gini & 6 & 10 & 0.639 $\pm$ 0.013 & 0.735 & 28.9 \\
+8 & gini & 7 & 20 & 0.639 $\pm$ 0.008 & 0.730 & 24.6 \\
+9 & entropy & 6 & 10 & 0.638 $\pm$ 0.011 & 0.728 & 26.6 \\
+10 & gini & 4 & 20 & 0.638 $\pm$ 0.010 & 0.691 & 12.7 \\
+\bottomrule
+\end{tabular}
+\caption{Dziesięć najlepszych konfiguracji z siatki (pełne wyniki: \texttt{cart/wyniki/siatka\_podsumowanie.csv}).}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.65\textwidth]{cart/wyniki/siatka_boxplot_najlepsze.png}
+\caption{Accuracy\textsubscript{CV} trzech wybranych konfiguracji, 10 wartości na wariant.}
+\end{figure}
+
+\paragraph{Wnioski.}
+\begin{itemize}
+  \item Dla obu kryteriów najlepsza jest ta sama kombinacja: \texttt{max\_depth}=6 i
+        \texttt{min\_samples\_leaf}=50. Entropia daje 0.642, indeks Giniego 0.640; różnica (0.002) jest
+        mniejsza niż jedna trzecia odchylenia standardowego, więc potwierdza się wniosek z eksperymentu 1:
+        kryterium podziału nie ma praktycznego wpływu na wynik, również przy innych głębokościach.
+  \item Dla prawie każdej głębokości najwyższe krzywe odpowiadają największym licznościom liścia
+        (50 i 20), a najniższe najmniejszym (2--5). Duże liście dają stabilniejszą decyzję i mniejszą
+        lukę generalizacji; dla małych liści (2--5) krzywe prawie się pokrywają, bo przy ograniczonej
+        głębokości takie ograniczenie rzadko działa.
+  \item Przy płytkich drzewach (\texttt{max\_depth} $\le 3$) liczność liścia nie ma znaczenia: krzywe
+        zbiegają się w jednym punkcie, bo drzewo ma za mało węzłów, żeby liście były małe.
+  \item Wykres ma charakterystyczny „zygzak” (3 i 5 gorsze niż 2, 4 i 6), a słupki odchylenia
+        standardowego mocno na siebie zachodzą. Cała dziesiątka najlepszych konfiguracji mieści się w
+        przedziale 0.638--0.642, czyli w granicach jednego odchylenia standardowego. Wybór parametrów
+        drzewa ma więc umiarkowany wpływ na dokładność.
+\end{itemize}
+
+\subsection{Wybór końcowy i wybrane drzewa}
+
+Do przedstawienia wybrano trzy najlepsze konfiguracje z siatki, tak aby było co najmniej jedno drzewo
+z każdym kryterium: najlepszą ogólnie (entropy), najlepszą z indeksem Giniego oraz kolejną najlepszą.
+Każde drzewo nauczono ponownie na wszystkich 1151 rekordach (nie wybierano drzewa z najlepszego foldu).
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llcccc}
+\toprule
+Drzewo & Konfiguracja & Acc\textsubscript{CV} & Acc (uczący) & Głębokość & Liście \\
+\midrule
+1 & entropy, depth=6, leaf=50 & \textbf{0.642 $\pm$ 0.008} & 0.695 & 6 & 14 \\
+2 & gini, depth=6, leaf=50 & 0.640 $\pm$ 0.007 & 0.697 & 6 & 14 \\
+3 & entropy, depth=8, leaf=50 & 0.640 $\pm$ 0.009 & 0.705 & 8 & 17 \\
+\bottomrule
+\end{tabular}
+\caption{Trzy wybrane drzewa; głębokość i liczba liści dla drzewa nauczonego na całym zbiorze.}
+\end{table}
+
+\paragraph{Wniosek końcowy.} Zgodnie z kryterium (najwyższa średnia Accuracy\textsubscript{CV}, a przy
+remisie mniej liści) najlepsze jest \textbf{drzewo 1: entropy, \texttt{max\_depth}=6,
+\texttt{min\_samples\_leaf}=50}, Accuracy\textsubscript{CV} $= 0.642 \pm 0.008$. Ma ono najwyższą
+średnią i najmniej liści (11.7 w CV). Drzewo 2 (gini) jest praktycznie równie dobre i jest tym samym
+drzewem co wybrane w eksperymencie 5 (\texttt{min\_samples\_split}=100 nic nie zmienia przy
+\texttt{min\_samples\_leaf}=50). Drzewo 3 jest głębsze, ma więcej liści i większą lukę generalizacji
+przy tej samej dokładności, więc nie ma powodu go preferować.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{cart/wyniki/drzewo_top1.png}
+\caption{Drzewo 1 (wybrane): entropy, \texttt{max\_depth}=6, \texttt{min\_samples\_leaf}=50, nauczone na
+całym zbiorze. W każdym węźle: warunek podziału (lewa gałąź = warunek spełniony), udział rekordów,
+udziały klas [0, 1] i klasa większościowa; kolor oznacza klasę (pomarańczowy: 0, niebieski: 1) i
+pewność decyzji.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{cart/wyniki/drzewo_top2.png}
+\caption{Drzewo 2: gini, \texttt{max\_depth}=6, \texttt{min\_samples\_leaf}=50, nauczone na całym zbiorze.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{cart/wyniki/drzewo_top3.png}
+\caption{Drzewo 3: entropy, \texttt{max\_depth}=8, \texttt{min\_samples\_leaf}=50, nauczone na całym zbiorze.}
+\end{figure}
+
+\subsubsection*{Reguły drzewa 1 (entropy, wybrane)}
+
+Reguły jeżeli--to odczytano ze ścieżek od korzenia do liści. Warunki na tej samej cesze połączono w
+jeden przedział. Reguły uporządkowano według liczby rekordów w liściu; w nawiasie podano liczbę rekordów
+i udział klasy większościowej w liściu (pewność).
+
+{\small
+\begin{enumerate}
+  \item[R1:] JEŻELI \texttt{exudate7} $\le 0.004$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $> 0.041$ ORAZ \texttt{ma5} $\le 37.5$
+        TO klasa 0 (306; 62\%)
+  \item[R2:] JEŻELI \texttt{exudate7} $\le 0.004$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $> 0.041$ ORAZ \texttt{ma5} $> 37.5$
+        TO klasa 0 (78; 77\%)
+  \item[R3:] JEŻELI \texttt{exudate7} $> 0.020$ ORAZ \texttt{exudate8} $\le 0.190$ ORAZ
+        \texttt{exudate3} $\le 10.26$ TO klasa 1 (75; 89\%)
+  \item[R4:] JEŻELI $0.004 <$ \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $> 0.041$ TO klasa 0 (74; 82\%)
+  \item[R5:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $\le 0.041$ ORAZ
+        \texttt{opticdisc\_diameter} $> 0.120$ TO klasa 0 (73; 58\%)
+  \item[R6:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $> 55.5$ ORAZ
+        \texttt{exudate2} $\le 16.37$ ORAZ \texttt{exudate5} $> 0.001$ TO klasa 1 (72; 88\%)
+  \item[R7:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $> 55.5$ ORAZ
+        \texttt{exudate2} $> 16.37$ TO klasa 1 (69; 51\%)
+  \item[R8:] JEŻELI \texttt{exudate7} $> 0.020$ ORAZ \texttt{exudate8} $\le 0.190$ ORAZ
+        \texttt{exudate3} $> 10.26$ TO klasa 1 (66; 65\%)
+  \item[R9:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ $0.001 <$ \texttt{exudate4} $\le 0.041$ ORAZ
+        \texttt{opticdisc\_diameter} $\le 0.120$ TO klasa 1 (61; 52\%)
+  \item[R10:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $> 55.5$ ORAZ
+        \texttt{exudate2} $\le 16.37$ ORAZ \texttt{exudate5} $\le 0.001$ TO klasa 1 (58; 67\%)
+  \item[R11:] JEŻELI \texttt{exudate7} $> 0.020$ ORAZ \texttt{exudate8} $> 0.190$ TO klasa 1 (57; 100\%)
+  \item[R12:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ $17.5 <$ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $> 127.8$ TO klasa 1 (55; 75\%)
+  \item[R13:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 17.5$ ORAZ
+        \texttt{exudate1} $> 127.8$ TO klasa 0 (54; 57\%)
+  \item[R14:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $\le 0.001$ ORAZ
+        \texttt{opticdisc\_diameter} $\le 0.120$ TO klasa 1 (53; 64\%)
+\end{enumerate}
+}
+
+\subsubsection*{Reguły drzewa 2 (gini)}
+
+{\small
+\begin{enumerate}
+  \item[R1:] JEŻELI \texttt{exudate7} $\le 0.004$ ORAZ $17.5 <$ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $> 0.041$ TO klasa 0 (231; 61\%)
+  \item[R2:] JEŻELI \texttt{exudate7} $\le 0.004$ ORAZ \texttt{ma1} $\le 17.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $> 0.041$ TO klasa 0 (153; 73\%)
+  \item[R3:] JEŻELI \texttt{exudate7} $> 0.216$ TO klasa 1 (78; 97\%)
+  \item[R4:] JEŻELI $0.004 <$ \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $> 0.041$ TO klasa 0 (74; 82\%)
+  \item[R5:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $\le 0.041$ ORAZ
+        \texttt{opticdisc\_diameter} $> 0.120$ TO klasa 0 (73; 58\%)
+  \item[R6:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $> 55.5$ ORAZ
+        \texttt{exudate2} $\le 16.37$ ORAZ \texttt{exudate5} $> 0.001$ TO klasa 1 (72; 88\%)
+  \item[R7:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $> 55.5$ ORAZ
+        \texttt{exudate2} $> 16.37$ TO klasa 1 (69; 51\%)
+  \item[R8:] JEŻELI $0.020 <$ \texttt{exudate7} $\le 0.216$ ORAZ \texttt{exudate3} $\le 10.25$
+        TO klasa 1 (68; 88\%)
+  \item[R9:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ $0.001 <$ \texttt{exudate4} $\le 0.041$ ORAZ
+        \texttt{opticdisc\_diameter} $\le 0.120$ TO klasa 1 (61; 52\%)
+  \item[R10:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $> 55.5$ ORAZ
+        \texttt{exudate2} $\le 16.37$ ORAZ \texttt{exudate5} $\le 0.001$ TO klasa 1 (58; 67\%)
+  \item[R11:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ $17.5 <$ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $> 127.8$ TO klasa 1 (55; 75\%)
+  \item[R12:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 17.5$ ORAZ
+        \texttt{exudate1} $> 127.8$ TO klasa 0 (54; 57\%)
+  \item[R13:] JEŻELI \texttt{exudate7} $\le 0.020$ ORAZ \texttt{ma1} $\le 55.5$ ORAZ
+        \texttt{exudate1} $\le 127.8$ ORAZ \texttt{exudate4} $\le 0.001$ ORAZ
+        \texttt{opticdisc\_diameter} $\le 0.120$ TO klasa 1 (53; 64\%)
+  \item[R14:] JEŻELI $0.020 <$ \texttt{exudate7} $\le 0.216$ ORAZ \texttt{exudate3} $> 10.25$
+        TO klasa 1 (52; 60\%)
+\end{enumerate}
+}
+
+\paragraph{Interpretacja reguł.}
+\begin{itemize}
+  \item Oba kryteria wybierają w korzeniu tę samą cechę i ten sam próg: \texttt{exudate7} $\le 0.020$,
+        czyli wysięki wykryte przy wysokim progu ufności. Lewe poddrzewo (brak wyraźnych wysięków)
+        jest w obu drzewach prawie identyczne; drzewa różnią się tylko kilkoma podziałami, co wyjaśnia
+        prawie identyczną dokładność.
+  \item Wyraźne wysięki oznaczają retinopatię z dużą pewnością: w drzewie 1 \texttt{exudate8} $> 0.190$
+        daje klasę 1 ze 100\% pewnością (R11), w drzewie 2 \texttt{exudate7} $> 0.216$ z 97\% (R3).
+        Entropia rozdziela tę gałąź przy użyciu \texttt{exudate8} (wysięki przy najwyższym progu), a
+        indeks Giniego drugim progiem na \texttt{exudate7}.
+  \item Drugą ważną cechą jest \texttt{ma1}, czyli liczba mikrotętniaków przy najniższym progu ufności.
+        Duża liczba mikrotętniaków (\texttt{ma1} $> 55.5$) wskazuje klasę 1.
+  \item Klasa 0 (brak retinopatii) wymaga jednocześnie braku wyraźnych wysięków, umiarkowanej liczby
+        mikrotętniaków i niskiej wartości \texttt{exudate1}. Jest to zgodne z wiedzą medyczną:
+        mikrotętniaki i wysięki są typowymi objawami retinopatii cukrzycowej.
+  \item Wiele liści ma niską pewność (51--65\%). Drzewo nie potrafi dobrze rozdzielić klas pojedynczymi
+        progami, co tłumaczy jego niższą dokładność niż MLP i SVM.
+\end{itemize}
+
+%======================================================================
+\section{Podsumowanie}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llccr}
+\toprule
+Eksperyment & Konfiguracja (gini, jeśli nie podano) & Acc\textsubscript{CV} & Acc (uczący) & Liście \\
+\midrule
+1. Kryterium & gini, depth=5 & 0.632 $\pm$ 0.005 & 0.725 & 24.5 \\
+ & entropy, depth=5 & 0.629 $\pm$ 0.005 & 0.713 & 20.6 \\
+\midrule
+2. Głębokość & depth=2 & 0.632 $\pm$ 0.006 & 0.650 & 4.0 \\
+ & depth=6 & 0.637 $\pm$ 0.010 & 0.758 & 38.1 \\
+ & bez ograniczeń & 0.626 $\pm$ 0.010 & 1.000 & 177.6 \\
+\midrule
+3. Liczność liścia & leaf=50 & 0.641 $\pm$ 0.007 & 0.705 & 14.2 \\
+4. Liczność węzła & split=100 & 0.633 $\pm$ 0.008 & 0.733 & 20.5 \\
+\midrule
+5. Połączenie & depth=6, leaf=50, split=100 & 0.640 $\pm$ 0.007 & 0.697 & 11.9 \\
+\midrule
+6. Siatka & \textbf{entropy, depth=6, leaf=50} (drzewo 1) & \textbf{0.642 $\pm$ 0.008} & 0.695 & 11.7 \\
+ & gini, depth=6, leaf=50 (drzewo 2) & 0.640 $\pm$ 0.007 & 0.697 & 11.9 \\
+ & entropy, depth=8, leaf=50 (drzewo 3) & 0.640 $\pm$ 0.009 & 0.705 & 14.0 \\
+\bottomrule
+\end{tabular}
+\caption{Zbiorcze zestawienie wybranych wyników CART (pełne wyniki w tabelach powyżej).}
+\end{table}
+
+\textbf{Najlepsze drzewo: entropy, \texttt{max\_depth}=6, \texttt{min\_samples\_leaf}=50
+(\texttt{min\_samples\_split}=2), Accuracy\textsubscript{CV} $= 0.642 \pm 0.008$, 14 liści.}
+
+Główne obserwacje:
+\begin{enumerate}
+  \item Kryterium podziału (gini czy entropia) nie ma praktycznego wpływu na wynik: w siatce oba
+        kryteria mają to samo optimum (\texttt{max\_depth}=6, \texttt{min\_samples\_leaf}=50) z różnicą
+        0.002, a drzewa mają ten sam korzeń i prawie te same reguły.
+  \item Ograniczenia rozrostu drzewa przede wszystkim \textbf{zmniejszają lukę generalizacji}
+        (z 0.37 do około 0.06) i liczbę liści (z 178 do kilkunastu), a dokładność walidacyjną poprawiają
+        tylko nieznacznie (z 0.626 do 0.642). Najskuteczniejsze jest ograniczenie minimalnej liczności
+        liścia, najlepiej połączone z umiarkowaną głębokością (6).
+  \item Proste drzewo (14 liści) jest tak samo dobre jak drzewo bez ograniczeń i daje czytelne reguły.
+  \item Drzewa CART osiągają wyraźnie niższą dokładność (około 0.64) niż MLP i SVM (około 0.74--0.75).
+        Podziały drzewa są równoległe do osi i dotyczą pojedynczych cech, a zależność w danych jest w
+        przybliżeniu liniowa i rozłożona na wiele skorelowanych cech (\texttt{ma1}--\texttt{ma6},
+        \texttt{exudate1}--\texttt{exudate8}). Drzewo musi przybliżać taką skośną granicę „schodkami”,
+        co wymaga wielu liści i prowadzi do dużej wariancji.
+\end{enumerate}
+
+%######################################################################
+\part*{Porównanie modeli}
+\addcontentsline{toc}{part}{Porównanie modeli}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llcc}
+\toprule
+Laboratorium & Najlepsza konfiguracja & Acc\textsubscript{CV} & Acc (uczący) \\
+\midrule
+1. MLP & (20, 10), logistic, adam, 500 epok & 0.740 $\pm$ 0.005 & 0.772 \\
+2. SVM & rbf, $C=100$, $\gamma=0.01$ ($\sigma=7.07$) & \textbf{0.749 $\pm$ 0.005} & 0.799 \\
+3. CART & entropy, depth=6, leaf=50 & 0.642 $\pm$ 0.008 & 0.695 \\
+\bottomrule
+\end{tabular}
+\caption{Najlepsze konfiguracje z poszczególnych laboratoriów (te same 50 podziałów danych).}
+\end{table}
+
+Oba modele oceniano na tych samych podziałach danych, więc wyniki można bezpośrednio porównać.
+Najlepszy SVM (po przeszukaniu siatki $(C, \gamma)$) jest nieco lepszy od najlepszej sieci MLP
+(różnica około 2 odch.\ std.), przy podobnej luce generalizacji (0.05 vs 0.03). Trzeba jednak pamiętać,
+że dla SVM przeszukano 63 kombinacje dwóch parametrów łącznie, a dla MLP parametry badano pojedynczo,
+więc SVM miał więcej okazji do dopasowania konfiguracji do tych samych podziałów.
+
+MLP i SVM osiągają około 0.74--0.75, a ich proste warianty liniowe (MLP z \texttt{identity}, SVM z
+jądrem liniowym) są niewiele gorsze. Wskazuje to, że dla tego zbioru głównym ograniczeniem jest
+informacja zawarta w cechach, a nie złożoność modelu.
+
+Pojedyncze drzewo CART jest wyraźnie słabsze (0.642, różnica około 10 punktów procentowych, czyli
+kilkanaście odchyleń standardowych). Przyczyną jest sposób podziału przestrzeni: drzewo dzieli według
+progów na pojedynczych cechach, a klasy w tym zbiorze rozdziela raczej kombinacja wielu cech. Zaletą
+drzewa jest za to pełna interpretowalność: 14 reguł jeżeli--to pokazuje, że o decyzji decydują
+przede wszystkim wysięki (\texttt{exudate7}) i liczba mikrotętniaków (\texttt{ma1}).
+
+%######################################################################
+\part*{Pliki}
+\addcontentsline{toc}{part}{Pliki}
+
 \begin{itemize}
   \item \texttt{01\_dane.py}: analiza danych (rekordy, klasy, typy cech, zakresy);
-  \item \texttt{wspolne.py}: wspólny protokół (podziały, standaryzacja, pętla epok, wykresy, tabele);
-  \item \texttt{02\_aktywacje.py}, \texttt{03\_optymalizatory.py}, \texttt{04\_architektury.py}: eksperymenty 1--3;
-  \item \texttt{05\_podsumowanie.py}: tabela zbiorcza i wybór najlepszej konfiguracji;
-  \item \texttt{wyniki/}: surowe wyniki (CSV), podsumowania i wykresy (również dla balanced accuracy i macro F1).
+  \item Laboratorium 1 (katalog główny): \texttt{wspolne.py} (wspólny protokół), \texttt{02\_aktywacje.py},
+        \texttt{03\_optymalizatory.py}, \texttt{04\_architektury.py} (eksperymenty 1--3),
+        \texttt{05\_podsumowanie.py} (tabela zbiorcza), \texttt{wyniki/} (CSV i wykresy);
+  \item Laboratorium 2 (katalog \texttt{svm/}): \texttt{wspolne\_svm.py} (wspólny protokół),
+        \texttt{01\_skalowanie.py}, \texttt{02\_jadra.py}, \texttt{03\_wplyw\_C.py},
+        \texttt{04\_wplyw\_gamma.py} (eksperymenty 0--3), \texttt{05\_siatka\_C\_gamma.py} (siatka
+        $(C, \gamma)$, mapy cieplne), \texttt{svm/wyniki/} (CSV i wykresy, również dla
+        balanced accuracy, macro F1 i liczby wektorów wspierających);
+  \item Laboratorium 3 (katalog \texttt{cart/}): \texttt{wspolne\_cart.py} (wspólny protokół),
+        \texttt{01\_kryterium.py}, \texttt{02\_glebokosc.py}, \texttt{03\_min\_lisc.py},
+        \texttt{04\_min\_podzial.py} (eksperymenty 1--4), \texttt{05\_wybrane\_drzewo.py} (połączenie
+        najlepszych wartości), \texttt{06\_siatka\_glebokosc\_lisc.py} (siatka, wybór końcowy, trzy drzewa
+        na całym zbiorze), \texttt{cart/wyniki/} (CSV, wykresy, \texttt{drzewo\_top1..3.png} z regułami
+        \texttt{drzewo\_top1..3\_reguly.txt} i \texttt{\_export\_text.txt}).
 \end{itemize}
 
 \end{document}
