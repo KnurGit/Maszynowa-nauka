@@ -1,0 +1,40 @@
+|--- exudate7 <= 0.02
+|   |--- ma1 <= 55.50
+|   |   |--- exudate1 <= 127.81
+|   |   |   |--- exudate4 <= 0.04
+|   |   |   |   |--- opticdisc_diameter <= 0.12
+|   |   |   |   |   |--- exudate4 <= 0.00
+|   |   |   |   |   |   |--- weights: [19.00, 34.00] class: 1
+|   |   |   |   |   |--- exudate4 >  0.00
+|   |   |   |   |   |   |--- weights: [29.00, 32.00] class: 1
+|   |   |   |   |--- opticdisc_diameter >  0.12
+|   |   |   |   |   |--- weights: [42.00, 31.00] class: 0
+|   |   |   |--- exudate4 >  0.04
+|   |   |   |   |--- exudate7 <= 0.00
+|   |   |   |   |   |--- ma5 <= 37.50
+|   |   |   |   |   |   |--- weights: [191.00, 115.00] class: 0
+|   |   |   |   |   |--- ma5 >  37.50
+|   |   |   |   |   |   |--- weights: [60.00, 18.00] class: 0
+|   |   |   |   |--- exudate7 >  0.00
+|   |   |   |   |   |--- weights: [61.00, 13.00] class: 0
+|   |   |--- exudate1 >  127.81
+|   |   |   |--- ma1 <= 17.50
+|   |   |   |   |--- weights: [31.00, 23.00] class: 0
+|   |   |   |--- ma1 >  17.50
+|   |   |   |   |--- weights: [14.00, 41.00] class: 1
+|   |--- ma1 >  55.50
+|   |   |--- exudate2 <= 16.37
+|   |   |   |--- exudate5 <= 0.00
+|   |   |   |   |--- weights: [19.00, 39.00] class: 1
+|   |   |   |--- exudate5 >  0.00
+|   |   |   |   |--- weights: [9.00, 63.00] class: 1
+|   |   |--- exudate2 >  16.37
+|   |   |   |--- weights: [34.00, 35.00] class: 1
+|--- exudate7 >  0.02
+|   |--- exudate8 <= 0.19
+|   |   |--- exudate3 <= 10.26
+|   |   |   |--- weights: [8.00, 67.00] class: 1
+|   |   |--- exudate3 >  10.26
+|   |   |   |--- weights: [23.00, 43.00] class: 1
+|   |--- exudate8 >  0.19
+|   |   |--- weights: [0.00, 57.00] class: 1

@@ -1,0 +1,4 @@
+acc_mean,acc_std,acc_train,n_lisci,kryterium,glebokosc,lisc
+0.6423,0.0076,0.6954,11.66,entropy,6,50
+0.6402,0.0066,0.697,11.9,gini,6,50
+0.6401,0.0093,0.7045,13.96,entropy,8,50
